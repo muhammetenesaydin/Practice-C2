@@ -13,3 +13,6 @@ hf.txt
 services/api/data/
 services/api/media/
 services/api/tmp/
+.env.local
+.env.*.local
+*.env
