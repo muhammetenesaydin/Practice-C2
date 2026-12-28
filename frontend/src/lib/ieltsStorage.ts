@@ -10,6 +10,7 @@ export function loadIeltsState(): IeltsState {
     learnedVocab: [],
     drafts: [],
     checklistDone: {},
+    grammarNotes: {},
     quizBest: null,
   }
   try {
@@ -24,6 +25,7 @@ export function loadIeltsState(): IeltsState {
       learnedVocab: Array.isArray(parsed.learnedVocab) ? parsed.learnedVocab : [],
       drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
       checklistDone: parsed.checklistDone || {},
+      grammarNotes: parsed.grammarNotes && typeof parsed.grammarNotes === 'object' ? parsed.grammarNotes : {},
       quizBest: typeof parsed.quizBest === 'number' ? parsed.quizBest : null,
     }
   } catch {

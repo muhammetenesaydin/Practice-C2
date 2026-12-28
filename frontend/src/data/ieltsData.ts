@@ -38,6 +38,7 @@ export interface IeltsState {
   learnedVocab: string[]
   drafts: WritingDraft[]
   checklistDone: Record<number, boolean>
+  grammarNotes?: Record<number, string>
   quizBest: number | null
 }
 

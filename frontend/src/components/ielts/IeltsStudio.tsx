@@ -134,6 +134,13 @@ export const IeltsStudio: React.FC = () => {
     }))
   }, [])
 
+  const handleSaveGrammarNote = useCallback((day: number, sentence: string) => {
+    setState((prev) => ({
+      ...prev,
+      grammarNotes: { ...(prev.grammarNotes || {}), [day]: sentence },
+    }))
+  }, [])
+
   const handleAddDay = useCallback(
     (payload: {
       day: number
@@ -220,10 +227,10 @@ export const IeltsStudio: React.FC = () => {
         <button
           type="button"
           onClick={() => setAddDayOpen(true)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-300 transition hover:bg-indigo-500/25"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E2B35A]/30 bg-[#E2B35A]/10 px-3 py-1.5 text-xs font-semibold text-[#E2B35A] transition hover:bg-[#E2B35A]/20"
         >
           <Plus className="h-3.5 w-3.5" />
-          Yeni Gün / Not Ekle
+          Yeni gün / not ekle
         </button>
       </div>
 
@@ -257,12 +264,19 @@ export const IeltsStudio: React.FC = () => {
             />
           )}
 
-          {activeTab === 'grammar' && <IeltsGrammar days={state.days} />}
+          {activeTab === 'grammar' && (
+            <IeltsGrammar
+              days={state.days}
+              grammarNotes={state.grammarNotes || {}}
+              onSaveGrammarNote={handleSaveGrammarNote}
+            />
+          )}
 
           {activeTab === 'practice' && (
             <IeltsPractice
               days={state.days}
               vocab={state.vocab}
+              learnedVocab={state.learnedVocab}
               onQuizFinish={handleQuizFinish}
               onToast={showToast}
             />
@@ -270,6 +284,8 @@ export const IeltsStudio: React.FC = () => {
 
           {activeTab === 'writing' && (
             <IeltsWriting
+              days={state.days}
+              vocab={state.vocab}
               drafts={state.drafts}
               checklistDone={state.checklistDone}
               onSaveDraft={handleSaveDraft}
