@@ -221,11 +221,12 @@ async def upload_video(
     return JOBS[job_id]
 
 
+@app.post("/api/projects/url", response_model=JobStatus)
 @app.post("/api/projects/youtube", response_model=JobStatus)
 def import_youtube(req: YouTubeRequest, _admin: str = Depends(auth.require_admin)):
     url = req.url.strip()
     if not url:
-        raise HTTPException(status_code=400, detail="Geçerli bir YouTube URL'i girin.")
+        raise HTTPException(status_code=400, detail="Geçerli bir video URL'i girin.")
 
     project_id = uuid.uuid4().hex[:12]
     job_id = uuid.uuid4().hex[:12]

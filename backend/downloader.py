@@ -1,6 +1,20 @@
 from pathlib import Path
 from typing import Callable, Optional, Tuple
+from urllib.parse import unquote, urlparse
+
 import yt_dlp
+
+DIRECT_MEDIA_EXTS = {".mp4", ".webm", ".mov", ".mkv", ".mp3", ".m4a", ".wav"}
+
+
+def download_from_url(
+    url: str,
+    output_dir: Path,
+    project_id: str,
+    progress_cb: Optional[Callable[[int, str], None]] = None,
+) -> Tuple[Path, str, float]:
+    """Download video/audio from direct media URL or any yt-dlp supported site."""
+    return download_youtube_video(url, output_dir, project_id, progress_cb)
 
 
 def download_youtube_video(
@@ -10,7 +24,7 @@ def download_youtube_video(
     progress_cb: Optional[Callable[[int, str], None]] = None,
 ) -> Tuple[Path, str, float]:
     """
-    Download a YouTube video (up to 720p mp4) using yt-dlp.
+    Download a video (up to 720p mp4) from any yt-dlp supported site.
     Returns (filepath, title, duration_seconds).
     """
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -24,7 +38,7 @@ def download_youtube_video(
             downloaded = d.get("downloaded_bytes") or 0
             if total > 0:
                 pct = min(40, int(10 + (downloaded / total) * 30))
-                progress_cb(pct, "YouTube videosu indiriliyor...")
+                progress_cb(pct, "Video indiriliyor...")
         elif d.get("status") == "finished":
             progress_cb(42, "Video birleştiriliyor...")
 
@@ -40,10 +54,11 @@ def download_youtube_video(
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
-        title = info.get("title") or "YouTube Video"
+        parsed = urlparse(url)
+        fallback_title = Path(unquote(parsed.path)).stem.replace("-", " ").replace("_", " ").strip()
+        title = info.get("title") or fallback_title or "Web Video"
         duration = float(info.get("duration") or 0.0)
 
-    # Locate the resulting file
     expected_mp4 = output_dir / f"{project_id}.mp4"
     if expected_mp4.exists():
         return expected_mp4, title, duration

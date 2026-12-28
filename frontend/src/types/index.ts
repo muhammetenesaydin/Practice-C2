@@ -60,4 +60,5 @@ export interface UIPreferences {
   skipPunctuation: boolean
   autoScroll: boolean
   activeProjectId: string | null
+  uiLang: 'tr' | 'en'
 }

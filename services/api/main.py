@@ -199,20 +199,21 @@ def _dispatch_youtube_job(
     project_id: str,
     url: str,
     language: str,
+    custom_title: str | None = None,
 ) -> None:
     try:
-        _log(f"job={job_id} dispatching YouTube URL to {WORKER_URL}/worker/youtube")
+        _log(f"job={job_id} dispatching URL to {WORKER_URL}/worker/url")
         _set_job(
             job_id,
             status="downloading",
             progress=10,
-            message="YouTube görevi worker'a iletiliyor...",
+            message="Video bağlantısı worker'a iletiliyor...",
         )
         with httpx.Client(timeout=WORKER_TIMEOUT) as client:
             resp = client.post(
-                f"{WORKER_URL}/worker/youtube",
+                f"{WORKER_URL}/worker/url",
                 headers=_worker_headers(),
-                json={"url": url, "language": language},
+                json={"url": url, "language": language, "title": custom_title},
             )
             if resp.status_code != 200:
                 raise RuntimeError(f"Worker hatası ({resp.status_code}): {resp.text[:300]}")
@@ -428,19 +429,20 @@ async def upload_video(
     return JOBS[job_id]
 
 
+@app.post("/api/projects/url", response_model=JobStatus)
 @app.post("/api/projects/youtube", response_model=JobStatus)
 def import_youtube(req: YouTubeRequest, _admin: str = Depends(auth.require_admin)):
     url = req.url.strip()
     if not url:
-        raise HTTPException(status_code=400, detail="Geçerli bir YouTube URL'i girin.")
+        raise HTTPException(status_code=400, detail="Geçerli bir video URL'i girin.")
 
     project_id = uuid.uuid4().hex[:12]
     job_id = uuid.uuid4().hex[:12]
-    _set_job(job_id, status="pending", progress=10, message="YouTube görevi worker'a iletiliyor...")
+    _set_job(job_id, status="pending", progress=10, message="Video görevi worker'a iletiliyor...")
 
     t = threading.Thread(
         target=_dispatch_youtube_job,
-        args=(job_id, project_id, url, req.language),
+        args=(job_id, project_id, url, req.language, req.title),
         daemon=True,
     )
     t.start()

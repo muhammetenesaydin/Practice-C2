@@ -10,7 +10,7 @@ from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException,
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from downloader import download_youtube_video
+from downloader import download_from_url
 from transcriber import extract_audio, get_media_duration, transcribe_to_paragraphs
 
 WORKER_TMP = Path("/tmp/cadence_worker")
@@ -29,6 +29,7 @@ WORKER_JOBS_LOCK = threading.Lock()
 class YouTubeWorkerRequest(BaseModel):
     url: str
     language: str = "auto"
+    title: Optional[str] = None
 
 
 def _log(msg: str) -> None:
@@ -111,30 +112,32 @@ def _run_transcribe_job(
         _safe_unlink(wav_path)
 
 
-def _run_youtube_job(
+def _run_url_job(
     worker_job_id: str,
     url: str,
     language: str,
+    custom_title: Optional[str] = None,
 ) -> None:
     token = worker_job_id
     wav_path = WORKER_TMP / f"{token}.wav"
     video_path: Optional[Path] = None
     try:
-        _log(f"job={worker_job_id} downloading YouTube URL: {url} (lang={language})")
+        _log(f"job={worker_job_id} fetching URL: {url} (lang={language})")
         _set_worker_job(
             worker_job_id,
             status="downloading",
             progress=10,
-            message="YouTube videosu indiriliyor...",
+            message="Video / ses bağlantısından indiriliyor...",
         )
 
         def on_dl(pct: int, msg: str) -> None:
             _set_worker_job(worker_job_id, status="downloading", progress=pct, message=msg)
 
-        video_path, title, dl_duration = download_youtube_video(
+        video_path, fetched_title, dl_duration = download_from_url(
             url, WORKER_MEDIA, token, progress_cb=on_dl
         )
-        _log(f"job={worker_job_id} downloaded '{title}' -> {video_path.name}")
+        title = (custom_title or "").strip() or fetched_title
+        _log(f"job={worker_job_id} fetched '{title}' -> {video_path.name}")
 
         _set_worker_job(
             worker_job_id,
@@ -224,8 +227,9 @@ async def worker_transcribe(
     return {"worker_job_id": worker_job_id, "status": "pending"}
 
 
+@app.post("/worker/url")
 @app.post("/worker/youtube")
-def worker_youtube(
+def worker_url(
     req: YouTubeWorkerRequest,
     x_worker_secret: Optional[str] = Header(default=None),
 ):
@@ -236,11 +240,11 @@ def worker_youtube(
         worker_job_id,
         status="pending",
         progress=8,
-        message="YouTube görevi worker'da başlatılıyor...",
+        message="Video görevi worker'da başlatılıyor...",
     )
     t = threading.Thread(
-        target=_run_youtube_job,
-        args=(worker_job_id, req.url.strip(), req.language),
+        target=_run_url_job,
+        args=(worker_job_id, req.url.strip(), req.language, req.title),
         daemon=True,
     )
     t.start()

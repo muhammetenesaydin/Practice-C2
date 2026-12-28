@@ -15,10 +15,13 @@ import {
   LogOut,
 } from 'lucide-react'
 import { Project } from '../types'
+import { TRANSLATIONS, UiLang } from '../lib/i18n'
 
 interface TopBarProps {
   workspace: 'video' | 'ielts'
   onChangeWorkspace: (ws: 'video' | 'ielts') => void
+  uiLang: UiLang
+  onToggleLang: () => void
   projects: Project[]
   activeProject: Project | null
   muted: boolean
@@ -37,6 +40,8 @@ interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   workspace,
   onChangeWorkspace,
+  uiLang,
+  onToggleLang,
   projects,
   activeProject,
   muted,
@@ -55,6 +60,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const shortcutsRef = useRef<HTMLDivElement>(null)
+  const t = TRANSLATIONS[uiLang]
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -102,7 +108,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             }`}
           >
             <Film className="h-3 w-3" />
-            <span className="hidden sm:inline">Video &amp; Yazma</span>
+            <span className="hidden sm:inline">{t.wsVideo}</span>
           </button>
           <button
             type="button"
@@ -114,7 +120,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             }`}
           >
             <GraduationCap className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">IELTS C2 Studio</span>
+            <span className="hidden sm:inline">{t.wsIelts}</span>
           </button>
         </div>
 
@@ -260,25 +266,34 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="hidden sm:inline">{muted ? 'Sessiz' : 'Ses'}</span>
         </button>
 
+        {/* Language Toggle TR / EN */}
+        <button
+          onClick={onToggleLang}
+          title={uiLang === 'tr' ? 'Switch UI to English' : 'Arayüzü Türkçeye çevir'}
+          className="flex h-8 items-center rounded-lg border border-white/[0.08] bg-[#18181B] px-2 font-mono text-[11px] font-semibold text-zinc-300 transition-colors hover:border-white/[0.15] hover:text-white"
+        >
+          {uiLang === 'tr' ? 'TR / en' : 'tr / EN'}
+        </button>
+
         {/* Admin Login / Logout */}
         {isAdmin ? (
           <button
             onClick={onLogout}
-            title={`Admin (${adminUsername || 'admin'}) — Çıkış yap`}
+            title={`Admin (${adminUsername || 'admin'}) — Logout`}
             className="flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20"
           >
             <Shield className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Admin</span>
+            <span className="hidden sm:inline">{t.adminBadge}</span>
             <LogOut className="h-3 w-3 opacity-80" />
           </button>
         ) : (
           <button
             onClick={onOpenLogin}
-            title="Admin Girişi (Video ekleme ve düzenleme)"
+            title={t.adminLogin}
             className="flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181B] px-2.5 text-xs font-medium text-zinc-400 transition-colors hover:border-white/[0.15] hover:text-zinc-200"
           >
             <Shield className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Admin Girişi</span>
+            <span className="hidden sm:inline">{t.adminLogin}</span>
           </button>
         )}
 
@@ -289,7 +304,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="flex h-8 items-center gap-1.5 rounded-lg bg-indigo-500 px-3 text-xs font-medium text-white shadow-sm shadow-indigo-500/25 transition-all hover:bg-indigo-400 active:scale-[0.98]"
         >
           <Plus className="h-3.5 w-3.5" />
-          <span>Video Ekle</span>
+          <span>{t.addVideo}</span>
         </button>
         )}
       </div>

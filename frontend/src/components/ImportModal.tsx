@@ -1,19 +1,23 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, UploadCloud, Youtube, Loader2, CheckCircle2, AlertCircle, FileVideo } from 'lucide-react'
+import { X, UploadCloud, Globe, Loader2, CheckCircle2, AlertCircle, FileVideo } from 'lucide-react'
 import { JobStatus, Project } from '../types'
-import { fetchProject, importYouTubeUrl, pollJob, uploadVideoFile } from '../lib/api'
+import { fetchProject, importMediaUrl, pollJob, uploadVideoFile } from '../lib/api'
+import { TRANSLATIONS, UiLang } from '../lib/i18n'
 
 interface ImportModalProps {
   open: boolean
+  uiLang: UiLang
   onClose: () => void
   onImported: (project: Project) => void
 }
 
-export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImported }) => {
-  const [mode, setMode] = useState<'upload' | 'youtube'>('upload')
+export const ImportModal: React.FC<ImportModalProps> = ({ open, uiLang, onClose, onImported }) => {
+  const t = TRANSLATIONS[uiLang]
+  const [mode, setMode] = useState<'url' | 'upload'>('url')
   const [language, setLanguage] = useState<'auto' | 'en' | 'de'>('auto')
-  const [youtubeUrl, setYoutubeUrl] = useState('')
+  const [mediaUrl, setMediaUrl] = useState('')
+  const [customTitle, setCustomTitle] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const [job, setJob] = useState<JobStatus | null>(null)
@@ -39,7 +43,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
     setError(null)
     setSubmitting(false)
     setSelectedFile(null)
-    setYoutubeUrl('')
+    setMediaUrl('')
+    setCustomTitle('')
   }
 
   const handleClose = () => {
@@ -62,7 +67,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
             onImported(proj)
             resetState()
             onClose()
-          }, 500)
+          }, 400)
         } else if (status.status === 'error') {
           clearPoll()
           setSubmitting(false)
@@ -90,18 +95,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
     }
   }
 
-  const handleYouTubeSubmit = async (e: React.FormEvent) => {
+  const handleUrlSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!youtubeUrl.trim()) return
+    if (!mediaUrl.trim()) return
     setError(null)
     setSubmitting(true)
     try {
-      const initialJob = await importYouTubeUrl(youtubeUrl.trim(), language)
+      const initialJob = await importMediaUrl(mediaUrl.trim(), language, customTitle)
       setJob(initialJob)
       startPolling(initialJob.job_id)
     } catch (err) {
       setSubmitting(false)
-      setError(err instanceof Error ? err.message : 'YouTube videosu başlatılamadı.')
+      setError(err instanceof Error ? err.message : 'Bağlantı işlenemedi.')
     }
   }
 
@@ -133,10 +138,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
             {/* Header */}
             <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
               <div>
-                <h2 className="text-sm font-semibold text-[#F4F4F5]">Yeni Video Ekle</h2>
-                <p className="mt-0.5 text-xs text-zinc-400">
-                  faster-whisper ile kelime bazlı zaman damgası ve paragraf oluştur
-                </p>
+                <h2 className="text-sm font-semibold text-[#F4F4F5]">{t.importTitle}</h2>
+                <p className="mt-0.5 text-xs text-zinc-400">{t.importSubtitle}</p>
               </div>
               <button
                 onClick={handleClose}
@@ -152,6 +155,21 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
                 <button
                   disabled={submitting}
                   onClick={() => {
+                    setMode('url')
+                    setError(null)
+                  }}
+                  className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium transition-all ${
+                    mode === 'url'
+                      ? 'bg-[#222226] text-[#F4F4F5] shadow-sm'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  {t.importTabUrl}
+                </button>
+                <button
+                  disabled={submitting}
+                  onClick={() => {
                     setMode('upload')
                     setError(null)
                   }}
@@ -162,34 +180,19 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
                   }`}
                 >
                   <UploadCloud className="h-3.5 w-3.5" />
-                  Yerel Video Yükle
-                </button>
-                <button
-                  disabled={submitting}
-                  onClick={() => {
-                    setMode('youtube')
-                    setError(null)
-                  }}
-                  className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium transition-all ${
-                    mode === 'youtube'
-                      ? 'bg-[#222226] text-[#F4F4F5] shadow-sm'
-                      : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Youtube className="h-3.5 w-3.5" />
-                  YouTube Linki
+                  {t.importTabUpload}
                 </button>
               </div>
 
               {/* Language Selector */}
               <div className="mt-3 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-zinc-400">Video Dili</span>
+                <span className="text-[11px] font-medium text-zinc-400">{t.videoLang}</span>
                 <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#111114] p-0.5">
                   {(
                     [
-                      { id: 'auto', label: 'Otomatik' },
-                      { id: 'en', label: 'İngilizce' },
-                      { id: 'de', label: 'Almanca' },
+                      { id: 'auto', label: t.langAuto },
+                      { id: 'en', label: t.langEn },
+                      { id: 'de', label: t.langDe },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -212,7 +215,67 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
 
             {/* Body */}
             <div className="p-5">
-              {mode === 'upload' ? (
+              {mode === 'url' ? (
+                <form onSubmit={handleUrlSubmit} className="space-y-3.5">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                      {t.urlLabel}
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      disabled={submitting}
+                      value={mediaUrl}
+                      onChange={(e) => setMediaUrl(e.target.value)}
+                      placeholder="https://www.ted.com/talks/...  veya  https://.../video.mp4"
+                      className="w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2.5 text-xs text-[#F4F4F5] placeholder-zinc-500 outline-none transition-colors focus:border-indigo-500/70"
+                    />
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-500">
+                      {t.urlHint}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-zinc-400">
+                      {t.customTitleLabel}
+                    </label>
+                    <input
+                      type="text"
+                      disabled={submitting}
+                      value={customTitle}
+                      onChange={(e) => setCustomTitle(e.target.value)}
+                      placeholder={t.customTitlePlaceholder}
+                      className="w-full rounded-xl border border-white/[0.08] bg-[#111114] px-3.5 py-2 text-xs text-[#F4F4F5] placeholder-zinc-600 outline-none transition-colors focus:border-indigo-500/70"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {['.mp4 / .mp3', 'TED.com', 'Vimeo', 'Dailymotion', 'Podcast', 'YouTube'].map(
+                      (tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-md border border-white/[0.06] bg-white/[0.03] px-2 py-0.5 text-[10px] text-zinc-400"
+                        >
+                          {tag}
+                        </span>
+                      )
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={!mediaUrl.trim() || submitting}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 py-2.5 text-xs font-medium text-white transition-all hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {submitting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Globe className="h-3.5 w-3.5" />
+                    )}
+                    {t.fetchUrlBtn}
+                  </button>
+                </form>
+              ) : (
                 <div className="space-y-4">
                   <div
                     onDragOver={(e) => {
@@ -246,12 +309,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
                     ) : (
                       <>
                         <UploadCloud className="mb-2 h-8 w-8 text-zinc-500" />
-                        <p className="text-xs font-medium text-zinc-300">
-                          Videoyu sürükleyip bırakın veya seçin
-                        </p>
-                        <p className="mt-1 text-[11px] text-zinc-500">
-                          .mp4, .webm, .mov, .mkv, .mp3 desteklenir
-                        </p>
+                        <p className="text-xs font-medium text-zinc-300">{t.dropTitle}</p>
+                        <p className="mt-1 text-[11px] text-zinc-500">{t.dropSub}</p>
                       </>
                     )}
                   </div>
@@ -266,38 +325,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
                     ) : (
                       <UploadCloud className="h-3.5 w-3.5" />
                     )}
-                    Yükle ve Transkript Çıkar
+                    {t.uploadBtn}
                   </button>
                 </div>
-              ) : (
-                <form onSubmit={handleYouTubeSubmit} className="space-y-4">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                      YouTube Video URL
-                    </label>
-                    <input
-                      type="url"
-                      required
-                      disabled={submitting}
-                      value={youtubeUrl}
-                      onChange={(e) => setYoutubeUrl(e.target.value)}
-                      placeholder="https://www.youtube.com/watch?v=..."
-                      className="w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2.5 text-xs text-[#F4F4F5] placeholder-zinc-500 outline-none transition-colors focus:border-indigo-500/70"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={!youtubeUrl.trim() || submitting}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 py-2.5 text-xs font-medium text-white transition-all hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {submitting ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Youtube className="h-3.5 w-3.5" />
-                    )}
-                    yt-dlp ile İndir ve İşle
-                  </button>
-                </form>
               )}
 
               {/* Live Job Progress */}

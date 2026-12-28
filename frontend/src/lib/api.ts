@@ -123,17 +123,25 @@ export async function uploadVideoFile(file: File, language = 'auto'): Promise<Jo
   return res.json()
 }
 
-export async function importYouTubeUrl(url: string, language = 'auto'): Promise<JobStatus> {
-  const res = await fetch(`${API_BASE}/api/projects/youtube`, {
+export async function importMediaUrl(
+  url: string,
+  language = 'auto',
+  title?: string
+): Promise<JobStatus> {
+  const res = await fetch(`${API_BASE}/api/projects/url`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ url, language }),
+    body: JSON.stringify({ url, language, title: title?.trim() || undefined }),
   })
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: 'YouTube bağlantısı işlenemedi.' }))
-    throw new Error(err.detail || 'YouTube bağlantısı işlenemedi.')
+    const err = await res.json().catch(() => ({ detail: 'Video bağlantısı işlenemedi.' }))
+    throw new Error(err.detail || 'Video bağlantısı işlenemedi.')
   }
   return res.json()
+}
+
+export async function importYouTubeUrl(url: string, language = 'auto'): Promise<JobStatus> {
+  return importMediaUrl(url, language)
 }
 
 export async function pollJob(jobId: string): Promise<JobStatus> {

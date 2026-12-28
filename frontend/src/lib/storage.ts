@@ -9,6 +9,7 @@ const DEFAULT_PREFS: UIPreferences = {
   skipPunctuation: false,
   autoScroll: true,
   activeProjectId: null,
+  uiLang: 'tr',
 }
 
 export function loadPreferences(): UIPreferences {

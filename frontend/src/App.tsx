@@ -21,6 +21,7 @@ import { SyncTranscript } from './components/SyncTranscript'
 import { StrictTypingPanel } from './components/StrictTypingPanel'
 import { EditNotesPanel } from './components/EditNotesPanel'
 import { IeltsStudio } from './components/ielts/IeltsStudio'
+import { TRANSLATIONS, UiLang } from './lib/i18n'
 
 const TABS: { id: ActiveTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'sync', label: 'Senkron Paragraf', icon: AlignLeft },
@@ -44,7 +45,14 @@ export default function App() {
     initialPrefs.activeProjectId || DEMO_PROJECT.id
   )
   const [backendOnline, setBackendOnline] = useState(false)
-  const [activeTab, setActiveTab] = useState<ActiveTab>('sync')
+  const [activeTab, setActiveTab] = useState<ActiveTab>('typing')
+  const [uiLang, setUiLang] = useState<UiLang>(initialPrefs.uiLang || 'tr')
+  const t = TRANSLATIONS[uiLang]
+  const tabs: { id: ActiveTab; label: string; icon: React.FC<{ className?: string }> }[] = [
+    { id: 'typing', label: t.tabTyping, icon: Keyboard },
+    { id: 'sync', label: t.tabSync, icon: AlignLeft },
+    { id: 'edit', label: t.tabEdit, icon: Pencil },
+  ]
   const [workspace, setWorkspace] = useState<'video' | 'ielts'>('video')
   const [importOpen, setImportOpen] = useState(false)
   const [loginOpen, setLoginOpen] = useState(false)
@@ -126,6 +134,10 @@ export default function App() {
   }, [autoScroll])
 
   useEffect(() => {
+    savePreferences({ uiLang })
+  }, [uiLang])
+
+  useEffect(() => {
     savePreferences({ activeProjectId: activeProject.id })
     setDuration(activeProject.duration || 0)
     setCurrentTime(0)
@@ -166,7 +178,10 @@ export default function App() {
           if (!mounted) return
           const merged = remote.length > 0 ? [...remote, DEMO_PROJECT] : [DEMO_PROJECT]
           setProjects(merged)
-          if (remote.length > 0 && !initialPrefs.activeProjectId) {
+          if (
+            remote.length > 0 &&
+            (!initialPrefs.activeProjectId || initialPrefs.activeProjectId === DEMO_PROJECT.id)
+          ) {
             setActiveProjectId(remote[0].id)
           }
           return
@@ -433,6 +448,8 @@ export default function App() {
       <TopBar
         workspace={workspace}
         onChangeWorkspace={setWorkspace}
+        uiLang={uiLang}
+        onToggleLang={() => setUiLang((l) => (l === 'tr' ? 'en' : 'tr'))}
         projects={projects}
         activeProject={activeProject}
         muted={muted}
@@ -489,7 +506,7 @@ export default function App() {
         <section className="flex h-full flex-col overflow-hidden bg-[#0D0D10]">
           {/* Animated Tab Bar */}
           <div className="flex shrink-0 items-center gap-1 border-b border-white/[0.08] bg-[#111114]/70 px-4 pt-2">
-            {TABS.map((tab) => {
+            {tabs.map((tab) => {
               const Icon = tab.icon
               const isActive = activeTab === tab.id
               return (
@@ -574,12 +591,14 @@ export default function App() {
 
       <ImportModal
         open={importOpen}
+        uiLang={uiLang}
         onClose={() => setImportOpen(false)}
         onImported={handleImportedProject}
       />
 
       <AdminLoginModal
         open={loginOpen}
+        uiLang={uiLang}
         onClose={() => setLoginOpen(false)}
         onSuccess={(username) => {
           setIsAdmin(true)
