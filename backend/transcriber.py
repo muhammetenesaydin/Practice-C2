@@ -41,7 +41,7 @@ def extract_audio(video_path: Path, wav_path: Path) -> Path:
         str(video_path),
         "-vn",
         "-af",
-        "aresample=async=1000:first_pts=0",
+        "aresample=async=1000:first_pts=0,dynaudnorm=f=150:g=15",
         "-acodec",
         "pcm_s16le",
         "-ar",
@@ -111,11 +111,18 @@ def _transcribe_single_chunk(
         language=language,
         word_timestamps=True,
         vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 450, "speech_pad_ms": 200},
+        vad_parameters={
+            "threshold": 0.25,
+            "min_speech_duration_ms": 120,
+            "min_silence_duration_ms": 900,
+            "speech_pad_ms": 400,
+        },
         condition_on_previous_text=False,
-        hallucination_silence_threshold=1.5,
+        no_speech_threshold=0.75,
+        log_prob_threshold=-1.2,
+        compression_ratio_threshold=2.4,
         beam_size=5,
-        temperature=0.0,
+        temperature=(0.0, 0.2, 0.4),
     )
     detected_lang = getattr(info, "language", language)
 
@@ -166,8 +173,8 @@ def _transcribe_single_chunk(
 def transcribe_to_paragraphs(
     wav_path: Path,
     silence_threshold: float = 1.2,
-    chunk_sec: float = 90.0,
-    overlap_sec: float = 2.0,
+    chunk_sec: float = 120.0,
+    overlap_sec: float = 4.0,
     language: Optional[str] = None,
     progress_cb: Optional[Callable[[int, str], None]] = None,
 ) -> List[Dict[str, Any]]:
