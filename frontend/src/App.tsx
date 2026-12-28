@@ -543,7 +543,7 @@ export default function App() {
           />
         </main>
       ) : (
-      <main className="grid flex-1 overflow-hidden lg:grid-cols-[42%_58%]">
+      <main className="grid flex-1 overflow-hidden lg:grid-cols-[54%_46%]">
         {/* Left Panel: Video Player & Controls */}
         <VideoPlayerPanel
           project={activeProject}

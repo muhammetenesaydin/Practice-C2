@@ -50,13 +50,13 @@ export const VideoLibrary: React.FC<VideoLibraryProps> = ({
   }
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto bg-[#0D0E10] px-5 py-7 sm:px-8 lg:px-12">
-      <div className="mx-auto w-full max-w-[1360px] space-y-8">
+    <div className="flex h-full flex-col overflow-y-auto bg-[#0D0E10] px-5 py-7 sm:px-8 lg:px-10">
+      <div className="mx-auto w-full max-w-[1440px] space-y-8">
         {/* Featured Screening Hero */}
         {featured && (
           <section
             onClick={() => onSelectVideo(featured.id)}
-            className="group grid cursor-pointer gap-6 border-b border-[rgba(236,234,228,0.09)] pb-8 lg:grid-cols-[58%_1fr] lg:items-end lg:gap-10"
+            className="group grid cursor-pointer gap-6 border-b border-[rgba(236,234,228,0.09)] pb-8 lg:grid-cols-[66%_1fr] lg:items-end lg:gap-9"
           >
             <div className="relative aspect-video w-full overflow-hidden rounded-md border border-[rgba(236,234,228,0.12)] bg-[#141518]">
               {resolveMediaUrl(featured.media_url) ? (
@@ -176,7 +176,7 @@ export const VideoLibrary: React.FC<VideoLibraryProps> = ({
             {t.noMatchingVideos}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-x-6 gap-y-9 md:grid-cols-2 xl:grid-cols-3">
             {gridItems.map((p) => {
               const mediaUrl = resolveMediaUrl(p.media_url)
               const isSelected = p.id === activeProjectId

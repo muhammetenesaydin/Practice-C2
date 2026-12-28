@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   Loader2,
   AlertCircle,
+  Maximize,
 } from 'lucide-react'
 import { Project, Sentence } from '../types'
 import { formatTimeShort } from '../lib/subtitleExport'
@@ -107,7 +108,7 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
   }
 
   return (
-    <aside className="flex flex-col gap-4 border-b border-[rgba(236,234,228,0.09)] bg-[#0D0E10] p-4 lg:h-full lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
+    <aside className="flex flex-col gap-3 border-b border-[rgba(236,234,228,0.09)] bg-[#0D0E10] p-3 lg:h-full lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-4">
       {/* Back to Library + Title */}
       {onBackToLibrary && (
         <div className="flex items-center justify-between gap-3">
@@ -313,6 +314,17 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
               <Repeat className="h-3.5 w-3.5" />
               <span>Loop</span>
             </button>
+
+            {/* Fullscreen */}
+            {mainVideoUrl && (
+              <button
+                onClick={() => videoRef.current?.requestFullscreen?.()}
+                title="Tam Ekran"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-400 transition-colors hover:text-zinc-200"
+              >
+                <Maximize className="h-3.5 w-3.5" />
+              </button>
+            )}
 
             {/* Playback Speed */}
             <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#111114] p-0.5">
