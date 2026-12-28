@@ -108,15 +108,14 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
   }
 
   return (
-    <section className="w-full shrink-0 border-b border-[rgba(236,234,228,0.09)] bg-[#08090B] px-4 py-3 lg:px-6">
-      <div className="mx-auto w-full max-w-[1180px] space-y-2.5">
+    <aside className="flex flex-col gap-4 border-b border-[rgba(236,234,228,0.09)] bg-[#0D0E10] p-4 lg:h-full lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
       {/* Back to Library + Title */}
       {onBackToLibrary && (
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onBackToLibrary}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[rgba(236,234,228,0.1)] bg-[#141518] px-2.5 py-1 text-xs font-medium text-[#ECEAE4] transition-colors hover:border-[rgba(236,234,228,0.25)]"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[rgba(236,234,228,0.1)] bg-[#141518] px-2.5 py-1.5 text-xs font-medium text-[#ECEAE4] transition-colors hover:border-[rgba(236,234,228,0.25)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>{t.backToLibrary}</span>
@@ -125,8 +124,8 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
         </div>
       )}
 
-      {/* Cinema Video Stage (explicit height so Flexbox can never squash it) */}
-      <div className="relative mx-auto h-[44vh] min-h-[280px] max-h-[620px] w-full shrink-0 overflow-hidden rounded-md border border-[rgba(236,234,228,0.12)] bg-black sm:h-[52vh]">
+      {/* Big 16:9 Cinema Video Stage (shrink-0 so it can never be squashed) */}
+      <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-md border border-[rgba(236,234,228,0.12)] bg-black">
         {mainVideoUrl ? (
           <>
             <video
@@ -366,30 +365,6 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
         </div>
       )}
 
-      {/* Compact Horizontal Up Next Strip */}
-      {otherVideos.length > 0 && onSelectVideo && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-          <span className="shrink-0 text-[11px] font-medium text-[#94918A]">
-            {t.upNext}:
-          </span>
-          {otherVideos.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              onClick={() => onSelectVideo(v.id)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[rgba(236,234,228,0.09)] bg-[#141518] px-2.5 py-1 text-[11px] text-[#ECEAE4] transition-colors hover:border-[#E2B35A]/50 hover:text-[#E2B35A]"
-            >
-              <span className="max-w-[180px] truncate">{v.title}</span>
-              {v.duration > 0 && (
-                <span className="font-mono text-[10px] tabular-nums text-[#94918A]">
-                  {formatTimeShort(v.duration)}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-      </div>
-    </section>
+    </aside>
   )
 }
