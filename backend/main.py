@@ -1,0 +1,232 @@
+import shutil
+import threading
+import uuid
+from pathlib import Path
+from typing import Dict, List
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+import database
+from downloader import download_youtube_video
+from models import JobStatus, Project, ProjectUpdate, YouTubeRequest
+from transcriber import extract_audio, get_media_duration, transcribe_to_paragraphs
+
+BASE_DIR = Path(__file__).resolve().parent
+MEDIA_DIR = BASE_DIR / "media"
+TMP_DIR = BASE_DIR / "tmp"
+
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+TMP_DIR.mkdir(parents=True, exist_ok=True)
+database.init_db()
+
+app = FastAPI(title="Cadence API", version="1.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
+
+JOBS: Dict[str, Dict] = {}
+JOBS_LOCK = threading.Lock()
+
+
+def _set_job(job_id: str, **kwargs) -> None:
+    with JOBS_LOCK:
+        if job_id not in JOBS:
+            JOBS[job_id] = {
+                "job_id": job_id,
+                "status": "pending",
+                "progress": 0,
+                "message": "",
+                "project_id": None,
+                "error": None,
+            }
+        JOBS[job_id].update(kwargs)
+
+
+def _process_media_job(
+    job_id: str,
+    project_id: str,
+    title: str,
+    source_type: str,
+    source_url: str | None,
+    video_path: Path,
+) -> None:
+    wav_path = TMP_DIR / f"{project_id}.wav"
+    try:
+        _set_job(job_id, status="extracting", progress=50, message="Ses kanalı ayrıştırılıyor...")
+        extract_audio(video_path, wav_path)
+        duration = get_media_duration(video_path)
+
+        def on_progress(pct: int, msg: str) -> None:
+            _set_job(job_id, status="transcribing", progress=pct, message=msg)
+
+        paragraphs = transcribe_to_paragraphs(wav_path, silence_threshold=1.2, progress_cb=on_progress)
+
+        database.create_project(
+            project_id=project_id,
+            title=title,
+            source_type=source_type,
+            source_url=source_url,
+            media_filename=video_path.name,
+            duration=duration,
+            paragraphs=paragraphs,
+        )
+
+        _set_job(
+            job_id,
+            status="completed",
+            progress=100,
+            message="Transkripsiyon tamamlandı!",
+            project_id=project_id,
+        )
+    except Exception as exc:
+        _set_job(
+            job_id,
+            status="error",
+            progress=0,
+            message="İşlem sırasında hata oluştu.",
+            error=str(exc),
+        )
+    finally:
+        if wav_path.exists():
+            try:
+                wav_path.unlink()
+            except OSError:
+                pass
+
+
+def _process_youtube_job(job_id: str, project_id: str, url: str) -> None:
+    try:
+        _set_job(job_id, status="downloading", progress=8, message="YouTube bağlantısı hazırlanıyor...")
+
+        def on_dl(pct: int, msg: str) -> None:
+            _set_job(job_id, status="downloading", progress=pct, message=msg)
+
+        video_path, title, _duration = download_youtube_video(url, MEDIA_DIR, project_id, progress_cb=on_dl)
+        _process_media_job(job_id, project_id, title, "youtube", url, video_path)
+    except Exception as exc:
+        _set_job(
+            job_id,
+            status="error",
+            progress=0,
+            message="YouTube videosu indirilemedi.",
+            error=str(exc),
+        )
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "service": "cadence-api"}
+
+
+@app.get("/api/projects", response_model=List[Project])
+def list_projects():
+    return database.list_projects()
+
+
+@app.get("/api/projects/{project_id}", response_model=Project)
+def get_project(project_id: str):
+    proj = database.get_project(project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Proje bulunamadı.")
+    return proj
+
+
+@app.post("/api/projects/upload", response_model=JobStatus)
+async def upload_video(file: UploadFile = File(...)):
+    allowed = {".mp4", ".webm", ".mov", ".mkv", ".m4a", ".mp3", ".wav"}
+    suffix = Path(file.filename or "video.mp4").suffix.lower() or ".mp4"
+    if suffix not in allowed:
+        raise HTTPException(status_code=400, detail=f"Desteklenmeyen dosya formatı: {suffix}")
+
+    project_id = uuid.uuid4().hex[:12]
+    job_id = uuid.uuid4().hex[:12]
+    dest_path = MEDIA_DIR / f"{project_id}{suffix}"
+
+    with dest_path.open("wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    title = Path(file.filename or "Yüklenen Video").stem
+    _set_job(job_id, status="pending", progress=5, message="Video yüklendi, kuyruğa alınıyor...")
+
+    t = threading.Thread(
+        target=_process_media_job,
+        args=(job_id, project_id, title, "upload", None, dest_path),
+        daemon=True,
+    )
+    t.start()
+
+    return JOBS[job_id]
+
+
+@app.post("/api/projects/youtube", response_model=JobStatus)
+def import_youtube(req: YouTubeRequest):
+    url = req.url.strip()
+    if not url:
+        raise HTTPException(status_code=400, detail="Geçerli bir YouTube URL'i girin.")
+
+    project_id = uuid.uuid4().hex[:12]
+    job_id = uuid.uuid4().hex[:12]
+    _set_job(job_id, status="pending", progress=5, message="YouTube görevi başlatılıyor...")
+
+    t = threading.Thread(
+        target=_process_youtube_job,
+        args=(job_id, project_id, url),
+        daemon=True,
+    )
+    t.start()
+
+    return JOBS[job_id]
+
+
+@app.put("/api/projects/{project_id}", response_model=Project)
+def update_project(project_id: str, payload: ProjectUpdate):
+    paragraphs = [p.model_dump() for p in payload.paragraphs] if payload.paragraphs is not None else None
+    typing_stats = (
+        {k: v.model_dump() for k, v in payload.typing_stats.items()}
+        if payload.typing_stats is not None
+        else None
+    )
+    updated = database.update_project(
+        project_id=project_id,
+        title=payload.title,
+        paragraphs=paragraphs,
+        vocab_notes=payload.vocab_notes,
+        typing_stats=typing_stats,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Proje bulunamadı.")
+    return updated
+
+
+@app.delete("/api/projects/{project_id}")
+def delete_project(project_id: str):
+    removed = database.delete_project(project_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Proje bulunamadı.")
+    media_filename = removed.get("media_filename")
+    if media_filename:
+        media_path = MEDIA_DIR / media_filename
+        if media_path.exists():
+            try:
+                media_path.unlink()
+            except OSError:
+                pass
+    return {"deleted": True, "id": project_id}
+
+
+@app.get("/api/jobs/{job_id}", response_model=JobStatus)
+def get_job(job_id: str):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="İş bulunamadı.")
+    return job

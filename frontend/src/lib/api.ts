@@ -1,0 +1,78 @@
+import { JobStatus, Paragraph, Project, TypingStat } from '../types'
+
+export async function checkHealth(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/health')
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+export async function fetchProjects(): Promise<Project[]> {
+  const res = await fetch('/api/projects')
+  if (!res.ok) throw new Error('Projeler alınamadı.')
+  return res.json()
+}
+
+export async function fetchProject(id: string): Promise<Project> {
+  const res = await fetch(`/api/projects/${id}`)
+  if (!res.ok) throw new Error('Proje bulunamadı.')
+  return res.json()
+}
+
+export async function uploadVideoFile(file: File): Promise<JobStatus> {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch('/api/projects/upload', {
+    method: 'POST',
+    body: form,
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Yükleme başarısız.' }))
+    throw new Error(err.detail || 'Yükleme başarısız.')
+  }
+  return res.json()
+}
+
+export async function importYouTubeUrl(url: string): Promise<JobStatus> {
+  const res = await fetch('/api/projects/youtube', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'YouTube bağlantısı işlenemedi.' }))
+    throw new Error(err.detail || 'YouTube bağlantısı işlenemedi.')
+  }
+  return res.json()
+}
+
+export async function pollJob(jobId: string): Promise<JobStatus> {
+  const res = await fetch(`/api/jobs/${jobId}`)
+  if (!res.ok) throw new Error('İş durumu alınamadı.')
+  return res.json()
+}
+
+export async function updateProjectApi(
+  id: string,
+  payload: {
+    title?: string
+    paragraphs?: Paragraph[]
+    vocab_notes?: Record<string, string>
+    typing_stats?: Record<string, TypingStat>
+  }
+): Promise<Project> {
+  const res = await fetch(`/api/projects/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error('Proje güncellenemedi.')
+  return res.json()
+}
+
+export async function deleteProjectApi(id: string): Promise<void> {
+  const res = await fetch(`/api/projects/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw new Error('Proje silinemedi.')
+}

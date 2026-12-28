@@ -1,0 +1,319 @@
+import React, { useState, useRef, useEffect } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { X, UploadCloud, Youtube, Loader2, CheckCircle2, AlertCircle, FileVideo } from 'lucide-react'
+import { JobStatus, Project } from '../types'
+import { fetchProject, importYouTubeUrl, pollJob, uploadVideoFile } from '../lib/api'
+
+interface ImportModalProps {
+  open: boolean
+  onClose: () => void
+  onImported: (project: Project) => void
+}
+
+export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImported }) => {
+  const [mode, setMode] = useState<'upload' | 'youtube'>('upload')
+  const [youtubeUrl, setYoutubeUrl] = useState('')
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [dragOver, setDragOver] = useState(false)
+  const [job, setJob] = useState<JobStatus | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const pollRef = useRef<number | null>(null)
+
+  const clearPoll = () => {
+    if (pollRef.current !== null) {
+      window.clearInterval(pollRef.current)
+      pollRef.current = null
+    }
+  }
+
+  useEffect(() => {
+    return () => clearPoll()
+  }, [])
+
+  const resetState = () => {
+    clearPoll()
+    setJob(null)
+    setError(null)
+    setSubmitting(false)
+    setSelectedFile(null)
+    setYoutubeUrl('')
+  }
+
+  const handleClose = () => {
+    if (submitting && job && job.status !== 'error' && job.status !== 'completed') return
+    resetState()
+    onClose()
+  }
+
+  const startPolling = (jobId: string) => {
+    clearPoll()
+    pollRef.current = window.setInterval(async () => {
+      try {
+        const status = await pollJob(jobId)
+        setJob(status)
+        if (status.status === 'completed' && status.project_id) {
+          clearPoll()
+          const proj = await fetchProject(status.project_id)
+          setSubmitting(false)
+          setTimeout(() => {
+            onImported(proj)
+            resetState()
+            onClose()
+          }, 500)
+        } else if (status.status === 'error') {
+          clearPoll()
+          setSubmitting(false)
+          setError(status.error || status.message || 'İşlem başarısız oldu.')
+        }
+      } catch (err) {
+        clearPoll()
+        setSubmitting(false)
+        setError(err instanceof Error ? err.message : 'Sunucu bağlantısı koptu.')
+      }
+    }, 900)
+  }
+
+  const handleUploadSubmit = async () => {
+    if (!selectedFile) return
+    setError(null)
+    setSubmitting(true)
+    try {
+      const initialJob = await uploadVideoFile(selectedFile)
+      setJob(initialJob)
+      startPolling(initialJob.job_id)
+    } catch (err) {
+      setSubmitting(false)
+      setError(err instanceof Error ? err.message : 'Dosya yüklenemedi.')
+    }
+  }
+
+  const handleYouTubeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!youtubeUrl.trim()) return
+    setError(null)
+    setSubmitting(true)
+    try {
+      const initialJob = await importYouTubeUrl(youtubeUrl.trim())
+      setJob(initialJob)
+      startPolling(initialJob.job_id)
+    } catch (err) {
+      setSubmitting(false)
+      setError(err instanceof Error ? err.message : 'YouTube videosu başlatılamadı.')
+    }
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    setDragOver(false)
+    const file = e.dataTransfer.files?.[0]
+    if (file) setSelectedFile(file)
+  }
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={handleClose}
+            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+          />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.1] bg-[#18181B] shadow-2xl shadow-black/80"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+              <div>
+                <h2 className="text-sm font-semibold text-[#F4F4F5]">Yeni Video Ekle</h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  faster-whisper ile kelime bazlı zaman damgası ve paragraf oluştur
+                </p>
+              </div>
+              <button
+                onClick={handleClose}
+                className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Tabs */}
+            <div className="px-5 pt-4">
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-[#111114] p-1">
+                <button
+                  disabled={submitting}
+                  onClick={() => {
+                    setMode('upload')
+                    setError(null)
+                  }}
+                  className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium transition-all ${
+                    mode === 'upload'
+                      ? 'bg-[#222226] text-[#F4F4F5] shadow-sm'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <UploadCloud className="h-3.5 w-3.5" />
+                  Yerel Video Yükle
+                </button>
+                <button
+                  disabled={submitting}
+                  onClick={() => {
+                    setMode('youtube')
+                    setError(null)
+                  }}
+                  className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium transition-all ${
+                    mode === 'youtube'
+                      ? 'bg-[#222226] text-[#F4F4F5] shadow-sm'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Youtube className="h-3.5 w-3.5" />
+                  YouTube Linki
+                </button>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="p-5">
+              {mode === 'upload' ? (
+                <div className="space-y-4">
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault()
+                      setDragOver(true)
+                    }}
+                    onDragLeave={() => setDragOver(false)}
+                    onDrop={handleDrop}
+                    onClick={() => !submitting && fileInputRef.current?.click()}
+                    className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-8 text-center transition-colors ${
+                      dragOver
+                        ? 'border-indigo-400 bg-indigo-500/10'
+                        : 'border-white/[0.15] bg-[#111114] hover:border-white/[0.25] hover:bg-[#141418]'
+                    }`}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".mp4,.webm,.mov,.mkv,.m4a,.mp3,.wav"
+                      className="hidden"
+                      onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                    />
+                    {selectedFile ? (
+                      <>
+                        <FileVideo className="mb-2 h-8 w-8 text-indigo-400" />
+                        <p className="text-xs font-medium text-[#F4F4F5]">{selectedFile.name}</p>
+                        <p className="mt-1 text-[11px] text-zinc-500">
+                          {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <UploadCloud className="mb-2 h-8 w-8 text-zinc-500" />
+                        <p className="text-xs font-medium text-zinc-300">
+                          Videoyu sürükleyip bırakın veya seçin
+                        </p>
+                        <p className="mt-1 text-[11px] text-zinc-500">
+                          .mp4, .webm, .mov, .mkv, .mp3 desteklenir
+                        </p>
+                      </>
+                    )}
+                  </div>
+
+                  <button
+                    disabled={!selectedFile || submitting}
+                    onClick={handleUploadSubmit}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 py-2.5 text-xs font-medium text-white transition-all hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {submitting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <UploadCloud className="h-3.5 w-3.5" />
+                    )}
+                    Yükle ve Transkript Çıkar
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleYouTubeSubmit} className="space-y-4">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                      YouTube Video URL
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      disabled={submitting}
+                      value={youtubeUrl}
+                      onChange={(e) => setYoutubeUrl(e.target.value)}
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      className="w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2.5 text-xs text-[#F4F4F5] placeholder-zinc-500 outline-none transition-colors focus:border-indigo-500/70"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={!youtubeUrl.trim() || submitting}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 py-2.5 text-xs font-medium text-white transition-all hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {submitting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Youtube className="h-3.5 w-3.5" />
+                    )}
+                    yt-dlp ile İndir ve İşle
+                  </button>
+                </form>
+              )}
+
+              {/* Live Job Progress */}
+              {job && (
+                <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#111114] p-3.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2 font-medium text-zinc-200">
+                      {job.status === 'completed' ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                      ) : job.status === 'error' ? (
+                        <AlertCircle className="h-4 w-4 text-rose-400" />
+                      ) : (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
+                      )}
+                      <span>{job.message}</span>
+                    </div>
+                    <span className="font-mono text-[11px] tabular-nums text-zinc-400">
+                      {job.progress}%
+                    </span>
+                  </div>
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        job.status === 'error'
+                          ? 'bg-rose-500'
+                          : job.status === 'completed'
+                          ? 'bg-emerald-500'
+                          : 'bg-indigo-500'
+                      }`}
+                      style={{ width: `${Math.max(4, job.progress)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {error && (
+                <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-300">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  )
+}

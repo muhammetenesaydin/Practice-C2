@@ -1,0 +1,240 @@
+import React, { useState } from 'react'
+import { Download, Pencil, Check, X, Trash2, Search, BookOpen } from 'lucide-react'
+import { Paragraph, Project, Sentence } from '../types'
+import { exportToSRT, exportToVTT, formatTimeShort } from '../lib/subtitleExport'
+
+interface EditNotesPanelProps {
+  project: Project
+  onUpdateParagraphs: (paragraphs: Paragraph[]) => void
+  onSaveVocabNote: (key: string, note: string) => void
+  onDeleteVocabNote: (key: string) => void
+  onSeekSentence: (sentence: Sentence) => void
+}
+
+export const EditNotesPanel: React.FC<EditNotesPanelProps> = ({
+  project,
+  onUpdateParagraphs,
+  onSaveVocabNote,
+  onDeleteVocabNote,
+  onSeekSentence,
+}) => {
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editText, setEditText] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [newWord, setNewWord] = useState('')
+  const [newMeaning, setNewMeaning] = useState('')
+
+  const sentences = project.paragraphs.flatMap((p) => p.sentences)
+  const vocabEntries = Object.entries(project.vocab_notes).filter(([k, v]) => {
+    const q = searchQuery.trim().toLocaleLowerCase('en-US')
+    if (!q) return true
+    return k.includes(q) || v.toLocaleLowerCase('tr-TR').includes(q)
+  })
+
+  const startEdit = (sent: Sentence) => {
+    setEditingId(sent.id)
+    setEditText(sent.text)
+  }
+
+  const saveEdit = (sent: Sentence) => {
+    const trimmed = editText.trim()
+    if (!trimmed) return
+
+    const tokens = trimmed.split(/\s+/)
+    const dur = Math.max(0.2, sent.end - sent.start)
+    const step = dur / Math.max(1, tokens.length)
+    const updatedWords = tokens.map((word, idx) => ({
+      word,
+      start: Number((sent.start + idx * step).toFixed(2)),
+      end: Number((sent.start + (idx + 1) * step).toFixed(2)),
+      probability: 1,
+    }))
+
+    const updatedParagraphs = project.paragraphs.map((p) => ({
+      ...p,
+      sentences: p.sentences.map((s) =>
+        s.id === sent.id ? { ...s, text: trimmed, words: updatedWords } : s
+      ),
+    }))
+    onUpdateParagraphs(updatedParagraphs)
+    setEditingId(null)
+  }
+
+  const handleAddWord = (e: React.FormEvent) => {
+    e.preventDefault()
+    const key = newWord.trim().toLocaleLowerCase('en-US')
+    const val = newMeaning.trim()
+    if (!key || !val) return
+    onSaveVocabNote(key, val)
+    setNewWord('')
+    setNewMeaning('')
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-y-auto px-5 py-5 space-y-6">
+      {/* Export Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#18181B]/70 p-4">
+        <div>
+          <h3 className="text-xs font-semibold text-[#F4F4F5]">Altyazı Dışa Aktar</h3>
+          <p className="mt-0.5 text-[11px] text-zinc-400">
+            Düzenlenmiş transkripti .SRT veya .VTT formatında indir
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => exportToSRT(project)}
+            className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-indigo-500/40 hover:text-indigo-300"
+          >
+            <Download className="h-3.5 w-3.5" />
+            .SRT
+          </button>
+          <button
+            onClick={() => exportToVTT(project)}
+            className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-indigo-500/40 hover:text-indigo-300"
+          >
+            <Download className="h-3.5 w-3.5" />
+            .VTT
+          </button>
+        </div>
+      </div>
+
+      {/* Vocabulary Notes Section */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F4F5]">
+            <BookOpen className="h-3.5 w-3.5 text-amber-400" />
+            Kelime Notları ({Object.keys(project.vocab_notes).length})
+          </div>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-500" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Ara..."
+              className="w-36 rounded-lg border border-white/[0.08] bg-[#111114] py-1 pl-7 pr-2 text-xs text-zinc-200 placeholder-zinc-500 outline-none focus:border-amber-400/50"
+            />
+          </div>
+        </div>
+
+        {/* Quick add form */}
+        <form onSubmit={handleAddWord} className="grid grid-cols-[1fr_1.4fr_auto] gap-2">
+          <input
+            type="text"
+            value={newWord}
+            onChange={(e) => setNewWord(e.target.value)}
+            placeholder="İngilizce kelime"
+            className="rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 outline-none focus:border-amber-400/50"
+          />
+          <input
+            type="text"
+            value={newMeaning}
+            onChange={(e) => setNewMeaning(e.target.value)}
+            placeholder="Türkçe anlamı"
+            className="rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 outline-none focus:border-amber-400/50"
+          />
+          <button
+            type="submit"
+            className="rounded-lg bg-amber-500/20 px-3 py-1.5 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/30"
+          >
+            Ekle
+          </button>
+        </form>
+
+        <div className="max-h-48 space-y-1.5 overflow-y-auto">
+          {vocabEntries.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/[0.08] py-4 text-center text-xs text-zinc-500">
+              Henüz kelime notu yok.
+            </div>
+          ) : (
+            vocabEntries.map(([word, meaning]) => (
+              <div
+                key={word}
+                className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#18181B]/60 px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <span className="font-mono font-medium text-amber-300">{word}</span>
+                  <span className="mx-2 text-zinc-600">—</span>
+                  <span className="text-zinc-300">{meaning}</span>
+                </div>
+                <button
+                  onClick={() => onDeleteVocabNote(word)}
+                  className="shrink-0 rounded p-1 text-zinc-500 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
+      {/* Inline Sentence Editor */}
+      <section className="space-y-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F4F5]">
+          <Pencil className="h-3.5 w-3.5 text-indigo-400" />
+          Transkript Düzenle ({sentences.length} cümle)
+        </div>
+
+        <div className="space-y-2">
+          {sentences.map((sent) => {
+            const isEditing = editingId === sent.id
+            return (
+              <div
+                key={sent.id}
+                className="rounded-xl border border-white/[0.07] bg-[#18181B]/45 p-3"
+              >
+                <div className="mb-1.5 flex items-center justify-between">
+                  <button
+                    onClick={() => onSeekSentence(sent)}
+                    className="font-mono text-[10px] tabular-nums text-indigo-300 hover:underline"
+                  >
+                    {formatTimeShort(sent.start)} — {formatTimeShort(sent.end)}
+                  </button>
+                  {!isEditing && (
+                    <button
+                      onClick={() => startEdit(sent)}
+                      className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Düzenle
+                    </button>
+                  )}
+                </div>
+
+                {isEditing ? (
+                  <div className="space-y-2">
+                    <textarea
+                      rows={2}
+                      value={editText}
+                      onChange={(e) => setEditText(e.target.value)}
+                      className="w-full rounded-lg border border-indigo-500/40 bg-[#111114] p-2 text-xs text-[#F4F4F5] outline-none"
+                    />
+                    <div className="flex justify-end gap-1.5">
+                      <button
+                        onClick={() => setEditingId(null)}
+                        className="flex items-center gap-1 rounded-md border border-white/[0.08] px-2.5 py-1 text-[11px] text-zinc-400 hover:text-zinc-200"
+                      >
+                        <X className="h-3 w-3" />
+                        İptal
+                      </button>
+                      <button
+                        onClick={() => saveEdit(sent)}
+                        className="flex items-center gap-1 rounded-md bg-indigo-500 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-400"
+                      >
+                        <Check className="h-3 w-3" />
+                        Kaydet
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs leading-relaxed text-zinc-300">{sent.text}</p>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+    </div>
+  )
+}
