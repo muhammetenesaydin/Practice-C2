@@ -3,11 +3,19 @@ import { motion } from 'framer-motion'
 import { AlignLeft, Keyboard, Pencil } from 'lucide-react'
 import { ActiveTab, Paragraph, Project, Sentence, TypingStat } from './types'
 import { DEMO_PROJECT } from './lib/demoData'
-import { checkHealth, deleteProjectApi, fetchProjects, updateProjectApi } from './lib/api'
+import {
+  checkAdminSession,
+  checkHealth,
+  deleteProjectApi,
+  fetchProjects,
+  logoutAdmin,
+  updateProjectApi,
+} from './lib/api'
 import { loadLocalProjects, loadPreferences, saveLocalProjects, savePreferences } from './lib/storage'
 import { soundEngine } from './lib/soundEngine'
 import { TopBar } from './components/TopBar'
 import { ImportModal } from './components/ImportModal'
+import { AdminLoginModal } from './components/AdminLoginModal'
 import { VideoPlayerPanel } from './components/VideoPlayerPanel'
 import { SyncTranscript } from './components/SyncTranscript'
 import { StrictTypingPanel } from './components/StrictTypingPanel'
@@ -39,6 +47,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('sync')
   const [workspace, setWorkspace] = useState<'video' | 'ielts'>('video')
   const [importOpen, setImportOpen] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [adminUsername, setAdminUsername] = useState<string | null>(null)
 
   // Preferences
   const [muted, setMuted] = useState(initialPrefs.muted)
@@ -121,6 +132,20 @@ export default function App() {
     setIsPlaying(false)
     setSelectedSentenceId(activeProject.paragraphs[0]?.sentences[0]?.id || null)
   }, [activeProject.id])
+
+  // Verify existing admin token on mount
+  useEffect(() => {
+    let mounted = true
+    ;(async () => {
+      const session = await checkAdminSession()
+      if (!mounted) return
+      setIsAdmin(session.is_admin)
+      setAdminUsername(session.username)
+    })()
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   // Initial load from FastAPI backend with cold-start retry (fallback to LocalStorage + DEMO)
   useEffect(() => {
@@ -412,6 +437,14 @@ export default function App() {
         activeProject={activeProject}
         muted={muted}
         backendOnline={backendOnline}
+        isAdmin={isAdmin}
+        adminUsername={adminUsername}
+        onOpenLogin={() => setLoginOpen(true)}
+        onLogout={() => {
+          logoutAdmin()
+          setIsAdmin(false)
+          setAdminUsername(null)
+        }}
         onSelectProject={(id) => setActiveProjectId(id)}
         onDeleteProject={handleDeleteProject}
         onLoadDemo={() => setActiveProjectId(DEMO_PROJECT.id)}
@@ -519,6 +552,8 @@ export default function App() {
             {activeTab === 'edit' && (
               <EditNotesPanel
                 project={activeProject}
+                isAdmin={isAdmin}
+                onOpenLogin={() => setLoginOpen(true)}
                 onUpdateParagraphs={handleUpdateParagraphs}
                 onSaveVocabNote={handleSaveVocabNote}
                 onDeleteVocabNote={handleDeleteVocabNote}
@@ -541,6 +576,15 @@ export default function App() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={handleImportedProject}
+      />
+
+      <AdminLoginModal
+        open={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        onSuccess={(username) => {
+          setIsAdmin(true)
+          setAdminUsername(username)
+        }}
       />
     </div>
   )

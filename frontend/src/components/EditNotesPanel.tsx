@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Download, Pencil, Check, X, Trash2, Search, BookOpen, RefreshCw, Loader2 } from 'lucide-react'
+import { Download, Pencil, Check, X, Trash2, Search, BookOpen, RefreshCw, Loader2, Shield } from 'lucide-react'
 import { JobStatus, Paragraph, Project, Sentence } from '../types'
 import { exportToSRT, exportToVTT, formatTimeShort } from '../lib/subtitleExport'
 import { fetchProject, pollJob, retranscribeProject } from '../lib/api'
 
 interface EditNotesPanelProps {
   project: Project
+  isAdmin: boolean
+  onOpenLogin: () => void
   onUpdateParagraphs: (paragraphs: Paragraph[]) => void
   onSaveVocabNote: (key: string, note: string) => void
   onDeleteVocabNote: (key: string) => void
@@ -15,6 +17,8 @@ interface EditNotesPanelProps {
 
 export const EditNotesPanel: React.FC<EditNotesPanelProps> = ({
   project,
+  isAdmin,
+  onOpenLogin,
   onUpdateParagraphs,
   onSaveVocabNote,
   onDeleteVocabNote,
@@ -128,7 +132,7 @@ export const EditNotesPanel: React.FC<EditNotesPanelProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {project.media_url && (
+          {isAdmin && project.media_url && (
             <button
               onClick={handleRetranscribe}
               disabled={isRetranscribing}
@@ -260,9 +264,20 @@ export const EditNotesPanel: React.FC<EditNotesPanelProps> = ({
 
       {/* Inline Sentence Editor */}
       <section className="space-y-3">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F4F5]">
-          <Pencil className="h-3.5 w-3.5 text-indigo-400" />
-          Transkript Düzenle ({sentences.length} cümle)
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F4F5]">
+            <Pencil className="h-3.5 w-3.5 text-indigo-400" />
+            Transkript Düzenle ({sentences.length} cümle)
+          </div>
+          {!isAdmin && (
+            <button
+              onClick={onOpenLogin}
+              className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#18181B] px-2.5 py-1 text-[11px] font-medium text-zinc-400 transition-colors hover:border-indigo-500/40 hover:text-indigo-300"
+            >
+              <Shield className="h-3 w-3" />
+              Düzenlemek için Admin Girişi
+            </button>
+          )}
         </div>
 
         <div className="space-y-2">
@@ -280,7 +295,7 @@ export const EditNotesPanel: React.FC<EditNotesPanelProps> = ({
                   >
                     {formatTimeShort(sent.start)} — {formatTimeShort(sent.end)}
                   </button>
-                  {!isEditing && (
+                  {isAdmin && !isEditing && (
                     <button
                       onClick={() => startEdit(sent)}
                       className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"

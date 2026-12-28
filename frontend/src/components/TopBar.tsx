@@ -11,6 +11,8 @@ import {
   Youtube,
   Upload,
   GraduationCap,
+  Shield,
+  LogOut,
 } from 'lucide-react'
 import { Project } from '../types'
 
@@ -21,6 +23,10 @@ interface TopBarProps {
   activeProject: Project | null
   muted: boolean
   backendOnline: boolean
+  isAdmin: boolean
+  adminUsername: string | null
+  onOpenLogin: () => void
+  onLogout: () => void
   onSelectProject: (id: string) => void
   onDeleteProject: (id: string) => void
   onLoadDemo: () => void
@@ -35,6 +41,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   activeProject,
   muted,
   backendOnline,
+  isAdmin,
+  adminUsername,
+  onOpenLogin,
+  onLogout,
   onSelectProject,
   onDeleteProject,
   onLoadDemo,
@@ -154,7 +164,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                           {getSourceIcon(p.source_type)}
                           <span className="truncate font-medium">{p.title}</span>
                         </button>
-                        {p.source_type !== 'demo' && (
+                        {isAdmin && p.source_type !== 'demo' && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
@@ -250,8 +260,30 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="hidden sm:inline">{muted ? 'Sessiz' : 'Ses'}</span>
         </button>
 
-        {/* Add Video CTA */}
-        {workspace === 'video' && (
+        {/* Admin Login / Logout */}
+        {isAdmin ? (
+          <button
+            onClick={onLogout}
+            title={`Admin (${adminUsername || 'admin'}) — Çıkış yap`}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20"
+          >
+            <Shield className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Admin</span>
+            <LogOut className="h-3 w-3 opacity-80" />
+          </button>
+        ) : (
+          <button
+            onClick={onOpenLogin}
+            title="Admin Girişi (Video ekleme ve düzenleme)"
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181B] px-2.5 text-xs font-medium text-zinc-400 transition-colors hover:border-white/[0.15] hover:text-zinc-200"
+          >
+            <Shield className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Admin Girişi</span>
+          </button>
+        )}
+
+        {/* Add Video CTA (Admin only) */}
+        {workspace === 'video' && isAdmin && (
         <button
           onClick={onOpenImport}
           className="flex h-8 items-center gap-1.5 rounded-lg bg-indigo-500 px-3 text-xs font-medium text-white shadow-sm shadow-indigo-500/25 transition-all hover:bg-indigo-400 active:scale-[0.98]"

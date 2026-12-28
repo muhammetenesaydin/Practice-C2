@@ -4,15 +4,22 @@ import uuid
 from pathlib import Path
 from typing import Dict, List
 
-from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
+import auth
 import database
 from downloader import download_youtube_video
 from models import JobStatus, Project, ProjectUpdate, YouTubeRequest
 from transcriber import extract_audio, get_media_duration, transcribe_to_paragraphs
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
 
 BASE_DIR = Path(__file__).resolve().parent
 MEDIA_DIR = database.STORAGE_ROOT / "media"
@@ -132,6 +139,19 @@ def health():
     }
 
 
+@app.post("/api/auth/login")
+def admin_login(req: LoginRequest):
+    if not auth.verify_credentials(req.username, req.password):
+        raise HTTPException(status_code=401, detail="Kullanıcı adı veya şifre hatalı.")
+    token = auth.create_token(req.username.strip())
+    return {"token": token, "username": req.username.strip(), "is_admin": True}
+
+
+@app.get("/api/auth/me")
+def admin_me(username: str | None = Depends(auth.get_optional_admin)):
+    return {"is_admin": bool(username), "username": username}
+
+
 @app.get("/media/{filename}")
 def serve_media(filename: str):
     safe_name = Path(filename).name
@@ -166,7 +186,11 @@ def get_project(project_id: str):
 
 
 @app.post("/api/projects/upload", response_model=JobStatus)
-async def upload_video(file: UploadFile = File(...), language: str = Form("auto")):
+async def upload_video(
+    file: UploadFile = File(...),
+    language: str = Form("auto"),
+    _admin: str = Depends(auth.require_admin),
+):
     allowed = {".mp4", ".webm", ".mov", ".mkv", ".m4a", ".mp3", ".wav"}
     suffix = Path(file.filename or "video.mp4").suffix.lower() or ".mp4"
     if suffix not in allowed:
@@ -193,7 +217,7 @@ async def upload_video(file: UploadFile = File(...), language: str = Form("auto"
 
 
 @app.post("/api/projects/youtube", response_model=JobStatus)
-def import_youtube(req: YouTubeRequest):
+def import_youtube(req: YouTubeRequest, _admin: str = Depends(auth.require_admin)):
     url = req.url.strip()
     if not url:
         raise HTTPException(status_code=400, detail="Geçerli bir YouTube URL'i girin.")
@@ -213,7 +237,16 @@ def import_youtube(req: YouTubeRequest):
 
 
 @app.put("/api/projects/{project_id}", response_model=Project)
-def update_project(project_id: str, payload: ProjectUpdate):
+def update_project(
+    project_id: str,
+    payload: ProjectUpdate,
+    admin_user: str | None = Depends(auth.get_optional_admin),
+):
+    if (payload.title is not None or payload.paragraphs is not None) and not admin_user:
+        raise HTTPException(
+            status_code=401,
+            detail="Video veya transkript düzenlemek için admin girişi gereklidir.",
+        )
     paragraphs = [p.model_dump() for p in payload.paragraphs] if payload.paragraphs is not None else None
     typing_stats = (
         {k: v.model_dump() for k, v in payload.typing_stats.items()}
@@ -233,7 +266,7 @@ def update_project(project_id: str, payload: ProjectUpdate):
 
 
 @app.delete("/api/projects/{project_id}")
-def delete_project(project_id: str):
+def delete_project(project_id: str, _admin: str = Depends(auth.require_admin)):
     removed = database.delete_project(project_id)
     if not removed:
         raise HTTPException(status_code=404, detail="Proje bulunamadı.")
@@ -291,7 +324,11 @@ def _retranscribe_project_job(
 
 
 @app.post("/api/projects/{project_id}/retranscribe", response_model=JobStatus)
-def retranscribe_project(project_id: str, language: str = "auto"):
+def retranscribe_project(
+    project_id: str,
+    language: str = "auto",
+    _admin: str = Depends(auth.require_admin),
+):
     proj = database.get_project(project_id)
     if not proj:
         raise HTTPException(status_code=404, detail="Proje bulunamadı.")

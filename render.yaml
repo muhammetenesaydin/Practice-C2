@@ -13,7 +13,7 @@ services:
       - key: OMP_NUM_THREADS
         value: "1"
 
-  # 2. Lightweight Core API (SQLite + job orchestration)
+  # 2. Lightweight Core API (SQLite + Admin auth + job orchestration)
   - type: web
     name: cadence-api
     runtime: docker
@@ -23,7 +23,8 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: WORKER_URL
-        fromService:
-          type: web
-          name: cadence-worker
-          property: host
+        sync: false
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
