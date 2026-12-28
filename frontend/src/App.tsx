@@ -557,6 +557,7 @@ export default function App() {
               <StrictTypingPanel
                 sentences={allSentences}
                 activeSentence={activeSentence}
+                uiLang={uiLang}
                 skipPunctuation={skipPunctuation}
                 onToggleSkipPunctuation={() => setSkipPunctuation((v) => !v)}
                 onSelectSentence={handleSeekSentence}

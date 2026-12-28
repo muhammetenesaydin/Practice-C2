@@ -15,10 +15,12 @@ import {
 import { Sentence, TypingStat } from '../types'
 import { soundEngine } from '../lib/soundEngine'
 import { formatTimeShort } from '../lib/subtitleExport'
+import { TRANSLATIONS, UiLang } from '../lib/i18n'
 
 interface StrictTypingPanelProps {
   sentences: Sentence[]
   activeSentence: Sentence | null
+  uiLang: UiLang
   skipPunctuation: boolean
   onToggleSkipPunctuation: () => void
   onSelectSentence: (sentence: Sentence) => void
@@ -41,6 +43,7 @@ function normalizeChar(ch: string): string {
 export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
   sentences,
   activeSentence,
+  uiLang,
   skipPunctuation,
   onToggleSkipPunctuation,
   onSelectSentence,
@@ -48,6 +51,7 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
   onReplaySentence,
   onCompleteSentence,
 }) => {
+  const t = TRANSLATIONS[uiLang]
   const targetText = activeSentence?.text.trim() ?? ''
   const [cursor, setCursor] = useState(0)
   const [statuses, setStatuses] = useState<CharStatus[]>([])
@@ -339,7 +343,7 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
             <ChevronLeft className="h-4 w-4" />
           </button>
           <span className="font-mono text-xs tabular-nums text-zinc-400">
-            Cümle <span className="text-[#F4F4F5]">{activeIdx + 1}</span> / {sentences.length}
+            {t.sentenceLabel} <span className="text-[#F4F4F5]">{activeIdx + 1}</span> / {sentences.length}
           </span>
           <button
             onClick={handleNext}
@@ -365,7 +369,7 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
             }`}
           >
             {revealText ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-            {revealText ? 'Gizli Mod' : 'Metni Göster'}
+            {revealText ? t.hideText : t.showText}
           </button>
 
           <button
@@ -376,7 +380,7 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
                 : 'border-white/[0.08] bg-[#18181B] text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            Noktalama Atla
+            {t.skipPunct}
           </button>
 
           <button
@@ -385,7 +389,7 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
             title="Ctrl + Space"
           >
             <Volume2 className="h-3 w-3 text-indigo-400" />
-            Dinle
+            {t.listen}
           </button>
 
           <button
@@ -501,10 +505,10 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-4 font-mono text-xs tabular-nums text-zinc-500">
                 <span>
-                  Hata: <span className={mistakes > 0 ? 'text-rose-400' : 'text-zinc-300'}>{mistakes}</span>
+                  {t.errors}: <span className={mistakes > 0 ? 'text-rose-400' : 'text-zinc-300'}>{mistakes}</span>
                 </span>
                 <span>
-                  Hint: <span className={hintsUsed > 0 ? 'text-amber-400' : 'text-zinc-300'}>{hintsUsed}</span>
+                  {t.hint}: <span className={hintsUsed > 0 ? 'text-amber-400' : 'text-zinc-300'}>{hintsUsed}</span>
                 </span>
               </div>
 
@@ -514,15 +518,15 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
                   className="flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#18181B] px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:bg-[#222226]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Sıfırla
+                  {t.reset}
                 </button>
                 <button
                   onClick={revealHintWord}
-                  title="Shift + Tab: Tüm kelimeyi aç"
+                  title="Shift + Tab"
                   className="flex items-center gap-1.5 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/20 active:scale-[0.98]"
                 >
                   <Lightbulb className="h-3.5 w-3.5" />
-                  Kelime Hint
+                  {t.wordHint}
                 </button>
                 <button
                   onMouseDown={() => {
@@ -548,11 +552,11 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
                     }
                   }}
                   onDoubleClick={revealHintWord}
-                  title="Tıkla / Tab: 1 harf · Uzun bas / Çift tık / Shift+Tab: 1 kelime"
+                  title="Click / Tab: 1 char · Long press / Shift+Tab: 1 word"
                   className="flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/15 px-3.5 py-2 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/25 active:scale-[0.98]"
                 >
                   <Lightbulb className="h-3.5 w-3.5" />
-                  Hint (Tab)
+                  {t.hintTab}
                 </button>
               </div>
             </div>
@@ -625,13 +629,13 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-5 text-[11px] text-zinc-500">
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" /> Kendi Doğru
+              <span className="h-2 w-2 rounded-full bg-emerald-400" /> {t.legendCorrect}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-amber-400" /> Hint ile Açıldı
+              <span className="h-2 w-2 rounded-full bg-amber-400" /> {t.legendHint}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-rose-400" /> Yanlış Tuş Engellendi
+              <span className="h-2 w-2 rounded-full bg-rose-400" /> {t.legendError}
             </span>
           </div>
         </div>
