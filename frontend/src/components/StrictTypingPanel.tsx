@@ -374,10 +374,10 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
 
           <button
             onClick={onToggleSkipPunctuation}
-            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+            className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
               skipPunctuation
-                ? 'border-indigo-500/35 bg-indigo-500/10 text-indigo-300'
-                : 'border-white/[0.08] bg-[#18181B] text-zinc-400 hover:text-zinc-200'
+                ? 'border-[#E2B35A]/40 bg-[#E2B35A]/12 text-[#E2B35A]'
+                : 'border-[rgba(236,234,228,0.1)] bg-[#141518] text-[#94918A] hover:text-[#ECEAE4]'
             }`}
           >
             {t.skipPunct}
@@ -388,7 +388,7 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
             className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#18181B] px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-[#222226]"
             title="Ctrl + Space"
           >
-            <Volume2 className="h-3 w-3 text-indigo-400" />
+            <Volume2 className="h-3 w-3 text-[#E2B35A]" />
             {t.listen}
           </button>
 
@@ -419,7 +419,7 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
           </div>
 
           {/* Character Grid grouped by words so lines never break mid-word */}
-          <div className="flex flex-wrap items-baseline gap-y-3 select-none rounded-md border border-[rgba(236,234,228,0.1)] bg-[#141518] p-7 font-mono text-xl leading-none tracking-wide sm:p-9 sm:text-2xl">
+          <div className="flex flex-wrap items-baseline gap-y-3 select-none rounded-md border border-[rgba(236,234,228,0.1)] bg-[#141518] p-6 font-mono text-xl leading-snug tracking-wide sm:p-7 sm:text-2xl">
             {(() => {
               const tokens: { isSpace: boolean; chars: { ch: string; idx: number }[] }[] = []
               let i = 0

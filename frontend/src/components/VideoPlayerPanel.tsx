@@ -125,8 +125,8 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
         </div>
       )}
 
-      {/* Cinema Video Stage (Full Width, up to 58vh tall) */}
-      <div className="relative mx-auto aspect-video max-h-[58vh] w-full overflow-hidden rounded-md border border-[rgba(236,234,228,0.12)] bg-black">
+      {/* Cinema Video Stage (explicit height so Flexbox can never squash it) */}
+      <div className="relative mx-auto h-[44vh] min-h-[280px] max-h-[620px] w-full shrink-0 overflow-hidden rounded-md border border-[rgba(236,234,228,0.12)] bg-black sm:h-[52vh]">
         {mainVideoUrl ? (
           <>
             <video
@@ -268,7 +268,7 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
             <button
               onClick={onRestartSentence}
               disabled={!activeSentence}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-500/25 bg-indigo-500/10 text-indigo-300 transition-colors hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-35"
+              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#E2B35A]/30 bg-[#E2B35A]/10 text-[#E2B35A] transition-colors hover:bg-[#E2B35A]/20 disabled:cursor-not-allowed disabled:opacity-35"
               title="Cümleyi Yeniden Başlat"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -292,10 +292,10 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
                   ? 'Video içi altyazıyı gizle'
                   : 'Video içi altyazıyı göster'
               }
-              className={`flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 showCaptions && !hideSubtitles
-                  ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300'
-                  : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+                  ? 'border-[#E2B35A]/45 bg-[#E2B35A]/15 text-[#E2B35A]'
+                  : 'border-[rgba(236,234,228,0.1)] bg-[#1B1C20] text-[#94918A] hover:text-[#ECEAE4]'
               }`}
             >
               <Subtitles className="h-3.5 w-3.5" />
@@ -306,10 +306,10 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
             <button
               onClick={onToggleLoop}
               title="Aktif Cümleyi Döngüye Al (Loop)"
-              className={`flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+              className={`flex h-8 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
                 loopSentence
-                  ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300'
-                  : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+                  ? 'border-[#E2B35A]/45 bg-[#E2B35A]/15 text-[#E2B35A]'
+                  : 'border-[rgba(236,234,228,0.1)] bg-[#1B1C20] text-[#94918A] hover:text-[#ECEAE4]'
               }`}
             >
               <Repeat className="h-3.5 w-3.5" />
@@ -347,30 +347,22 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
         </div>
       </div>
 
-      {/* Active Sentence Summary Card */}
-      {activeSentence && (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#18181B]/60 p-4">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="font-mono text-[11px] tabular-nums text-indigo-300">
+      {/* Active Sentence Summary Card (only shown outside blind typing practice) */}
+      {activeSentence && !hideSubtitles && (
+        <div className="rounded-md border border-[rgba(236,234,228,0.09)] bg-[#141518] p-3.5">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="font-mono text-[11px] tabular-nums text-[#E2B35A]">
               {formatTimeShort(activeSentence.start)} — {formatTimeShort(activeSentence.end)}
             </span>
-            {!hideSubtitles && (
-              <button
-                onClick={onStartTypingActive}
-                className="flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-medium text-indigo-300 transition-colors hover:bg-indigo-500/20"
-              >
-                <Keyboard className="h-3 w-3" />
-                Bu Cümleyi Çalış
-              </button>
-            )}
+            <button
+              onClick={onStartTypingActive}
+              className="flex items-center gap-1.5 rounded-md border border-[#E2B35A]/35 bg-[#E2B35A]/10 px-2.5 py-1 text-[11px] font-medium text-[#E2B35A] transition-colors hover:bg-[#E2B35A]/20"
+            >
+              <Keyboard className="h-3 w-3" />
+              Bu Cümleyi Çalış
+            </button>
           </div>
-          {hideSubtitles ? (
-            <p className="text-xs text-zinc-500">
-              {t.subsHiddenNote}
-            </p>
-          ) : (
-            <p className="text-sm leading-relaxed text-[#E4E4E7]">{activeSentence.text}</p>
-          )}
+          <p className="text-sm leading-relaxed text-[#ECEAE4]">{activeSentence.text}</p>
         </div>
       )}
 

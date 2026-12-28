@@ -158,8 +158,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                         key={p.id}
                         className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors ${
                           isActive
-                            ? 'bg-indigo-500/15 text-indigo-200'
-                            : 'text-zinc-300 hover:bg-white/[0.05]'
+                            ? 'bg-[#E2B35A]/15 text-[#E2B35A]'
+                            : 'text-[#ECEAE4] hover:bg-white/[0.05]'
                         }`}
                       >
                         <button
@@ -258,10 +258,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           onClick={onToggleMute}
           title={muted ? 'Klavye Seslerini Aç' : 'Klavye Seslerini Kapat'}
-          className={`flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+          className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${
             muted
-              ? 'border-white/[0.08] bg-[#18181B] text-zinc-500 hover:text-zinc-300'
-              : 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20'
+              ? 'border-[rgba(236,234,228,0.09)] bg-[#1B1C20] text-[#94918A] hover:text-[#ECEAE4]'
+              : 'border-[#E2B35A]/35 bg-[#E2B35A]/10 text-[#E2B35A] hover:bg-[#E2B35A]/20'
           }`}
         >
           {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
