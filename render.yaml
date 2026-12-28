@@ -13,7 +13,7 @@ services:
       - key: OMP_NUM_THREADS
         value: "1"
 
-  # 2. Lightweight Core API (SQLite + Admin auth + job orchestration)
+  # 2. Lightweight Core API (PostgreSQL/SQLite + Supabase Storage + Admin auth + job orchestration)
   - type: web
     name: cadence-api
     runtime: docker
@@ -27,4 +27,10 @@ services:
       - key: ADMIN_USERNAME
         value: admin
       - key: ADMIN_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
         sync: false

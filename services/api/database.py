@@ -15,16 +15,33 @@ def _resolve_storage_root() -> Path:
     return BASE_DIR
 
 
+def _normalize_db_url(raw: str) -> str:
+    url = raw.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://") :]
+    return url
+
+
+DATABASE_URL = _normalize_db_url(os.getenv("DATABASE_URL", ""))
+USE_POSTGRES = bool(DATABASE_URL)
+
 STORAGE_ROOT = _resolve_storage_root()
 DATA_DIR = STORAGE_ROOT / "data"
 DB_PATH = DATA_DIR / "cadence.db"
+
+_PH = "%s" if USE_POSTGRES else "?"
 
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _get_conn() -> sqlite3.Connection:
+def _get_conn():
+    if USE_POSTGRES:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        return psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -33,7 +50,8 @@ def _get_conn() -> sqlite3.Connection:
 
 def init_db() -> None:
     with _get_conn() as conn:
-        conn.execute(
+        cur = conn.cursor()
+        cur.execute(
             """
             CREATE TABLE IF NOT EXISTS projects (
                 id TEXT PRIMARY KEY,
@@ -41,6 +59,7 @@ def init_db() -> None:
                 source_type TEXT NOT NULL,
                 source_url TEXT,
                 media_filename TEXT,
+                media_url TEXT,
                 duration REAL DEFAULT 0.0,
                 paragraphs_json TEXT NOT NULL,
                 vocab_notes_json TEXT NOT NULL DEFAULT '{}',
@@ -50,7 +69,13 @@ def init_db() -> None:
             )
             """
         )
-        conn.execute(
+        # Safe migration for existing SQLite databases created before media_url column
+        if not USE_POSTGRES:
+            try:
+                cur.execute("ALTER TABLE projects ADD COLUMN media_url TEXT")
+            except sqlite3.OperationalError:
+                pass
+        cur.execute(
             """
             CREATE TABLE IF NOT EXISTS ielts_state (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -62,37 +87,40 @@ def init_db() -> None:
         conn.commit()
 
 
-def _row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
-    media_filename = row["media_filename"]
+def _row_to_dict(row: Any) -> Dict[str, Any]:
+    r = dict(row)
+    media_filename = r.get("media_filename")
+    stored_media_url = r.get("media_url")
+    resolved_media_url = stored_media_url or (f"/media/{media_filename}" if media_filename else None)
     return {
-        "id": row["id"],
-        "title": row["title"],
-        "source_type": row["source_type"],
-        "source_url": row["source_url"],
+        "id": r["id"],
+        "title": r["title"],
+        "source_type": r["source_type"],
+        "source_url": r.get("source_url"),
         "media_filename": media_filename,
-        "media_url": f"/media/{media_filename}" if media_filename else None,
-        "duration": row["duration"] or 0.0,
-        "paragraphs": json.loads(row["paragraphs_json"] or "[]"),
-        "vocab_notes": json.loads(row["vocab_notes_json"] or "{}"),
-        "typing_stats": json.loads(row["typing_stats_json"] or "{}"),
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
+        "media_url": resolved_media_url,
+        "duration": r.get("duration") or 0.0,
+        "paragraphs": json.loads(r.get("paragraphs_json") or "[]"),
+        "vocab_notes": json.loads(r.get("vocab_notes_json") or "{}"),
+        "typing_stats": json.loads(r.get("typing_stats_json") or "{}"),
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"],
     }
 
 
 def list_projects() -> List[Dict[str, Any]]:
     with _get_conn() as conn:
-        rows = conn.execute(
-            "SELECT * FROM projects ORDER BY updated_at DESC"
-        ).fetchall()
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM projects ORDER BY updated_at DESC")
+        rows = cur.fetchall()
     return [_row_to_dict(r) for r in rows]
 
 
 def get_project(project_id: str) -> Optional[Dict[str, Any]]:
     with _get_conn() as conn:
-        row = conn.execute(
-            "SELECT * FROM projects WHERE id = ?", (project_id,)
-        ).fetchone()
+        cur = conn.cursor()
+        cur.execute(f"SELECT * FROM projects WHERE id = {_PH}", (project_id,))
+        row = cur.fetchone()
     return _row_to_dict(row) if row else None
 
 
@@ -106,16 +134,19 @@ def create_project(
     paragraphs: List[Dict[str, Any]],
     vocab_notes: Optional[Dict[str, str]] = None,
     typing_stats: Optional[Dict[str, Any]] = None,
+    media_url: Optional[str] = None,
 ) -> Dict[str, Any]:
     now = _now_iso()
+    placeholders = ", ".join([_PH] * 12)
     with _get_conn() as conn:
-        conn.execute(
-            """
+        cur = conn.cursor()
+        cur.execute(
+            f"""
             INSERT INTO projects (
-                id, title, source_type, source_url, media_filename,
+                id, title, source_type, source_url, media_filename, media_url,
                 duration, paragraphs_json, vocab_notes_json, typing_stats_json,
                 created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES ({placeholders})
             """,
             (
                 project_id,
@@ -123,6 +154,7 @@ def create_project(
                 source_type,
                 source_url,
                 media_filename,
+                media_url,
                 duration,
                 json.dumps(paragraphs, ensure_ascii=False),
                 json.dumps(vocab_notes or {}, ensure_ascii=False),
@@ -153,12 +185,13 @@ def update_project(
     now = _now_iso()
 
     with _get_conn() as conn:
-        conn.execute(
-            """
+        cur = conn.cursor()
+        cur.execute(
+            f"""
             UPDATE projects
-            SET title = ?, paragraphs_json = ?, vocab_notes_json = ?,
-                typing_stats_json = ?, updated_at = ?
-            WHERE id = ?
+            SET title = {_PH}, paragraphs_json = {_PH}, vocab_notes_json = {_PH},
+                typing_stats_json = {_PH}, updated_at = {_PH}
+            WHERE id = {_PH}
             """,
             (
                 new_title,
@@ -178,28 +211,31 @@ def delete_project(project_id: str) -> Optional[Dict[str, Any]]:
     if not existing:
         return None
     with _get_conn() as conn:
-        conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        cur = conn.cursor()
+        cur.execute(f"DELETE FROM projects WHERE id = {_PH}", (project_id,))
         conn.commit()
     return existing
 
 
 def get_ielts_state() -> Optional[Dict[str, Any]]:
     with _get_conn() as conn:
-        row = conn.execute(
-            "SELECT state_json FROM ielts_state WHERE id = 1"
-        ).fetchone()
+        cur = conn.cursor()
+        cur.execute("SELECT state_json FROM ielts_state WHERE id = 1")
+        row = cur.fetchone()
     if not row:
         return None
-    return json.loads(row["state_json"])
+    r = dict(row)
+    return json.loads(r["state_json"])
 
 
 def save_ielts_state(state: Dict[str, Any]) -> Dict[str, Any]:
     now = _now_iso()
     with _get_conn() as conn:
-        conn.execute(
-            """
+        cur = conn.cursor()
+        cur.execute(
+            f"""
             INSERT INTO ielts_state (id, state_json, updated_at)
-            VALUES (1, ?, ?)
+            VALUES (1, {_PH}, {_PH})
             ON CONFLICT(id) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at
             """,
             (json.dumps(state, ensure_ascii=False), now),

@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 import auth
 import database
+import media_storage
 from models import JobStatus, Project, ProjectUpdate, YouTubeRequest
 
 
@@ -29,6 +30,7 @@ TMP_DIR = database.STORAGE_ROOT / "tmp"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 TMP_DIR.mkdir(parents=True, exist_ok=True)
 database.init_db()
+media_storage.ensure_bucket()
 
 
 def _log(msg: str) -> None:
@@ -147,16 +149,32 @@ def _dispatch_upload_job(
             worker_job_id = resp.json()["worker_job_id"]
             data = _poll_worker_job(client, worker_job_id, job_id)
 
+        cloud_url = None
+        if media_storage.is_cloud_storage_enabled():
+            _set_job(
+                job_id,
+                status="extracting",
+                progress=96,
+                message="Video kalıcı depolamaya yükleniyor...",
+            )
+            cloud_url = media_storage.upload_video(video_path, video_path.name)
+
         database.create_project(
             project_id=project_id,
             title=title,
             source_type="upload",
             source_url=None,
             media_filename=video_path.name,
+            media_url=cloud_url,
             duration=float(data.get("duration") or 0.0),
             paragraphs=data.get("paragraphs") or [],
         )
-        _log(f"job={job_id} completed project={project_id}")
+        if cloud_url and video_path.exists():
+            try:
+                video_path.unlink()
+            except OSError:
+                pass
+        _log(f"job={job_id} completed project={project_id} cloud={bool(cloud_url)}")
         _set_job(
             job_id,
             status="completed",
@@ -222,16 +240,32 @@ def _dispatch_youtube_job(
                     for chunk in stream_resp.iter_bytes():
                         out.write(chunk)
 
+        cloud_url = None
+        if media_storage.is_cloud_storage_enabled():
+            _set_job(
+                job_id,
+                status="extracting",
+                progress=97,
+                message="Video kalıcı depolamaya yükleniyor...",
+            )
+            cloud_url = media_storage.upload_video(local_path, local_path.name)
+
         database.create_project(
             project_id=project_id,
             title=data.get("title") or "YouTube Video",
             source_type="youtube",
             source_url=url,
             media_filename=local_path.name,
+            media_url=cloud_url,
             duration=float(data.get("duration") or 0.0),
             paragraphs=data.get("paragraphs") or [],
         )
-        _log(f"job={job_id} YouTube completed project={project_id}")
+        if cloud_url and local_path.exists():
+            try:
+                local_path.unlink()
+            except OSError:
+                pass
+        _log(f"job={job_id} YouTube completed project={project_id} cloud={bool(cloud_url)}")
         _set_job(
             job_id,
             status="completed",
@@ -308,6 +342,8 @@ def health():
         "status": "ok",
         "service": "cadence-api",
         "worker_url": WORKER_URL,
+        "db": "postgres" if database.USE_POSTGRES else "sqlite",
+        "cloud_storage": media_storage.is_cloud_storage_enabled(),
     }
 
 
@@ -425,6 +461,14 @@ def retranscribe_project(
         raise HTTPException(status_code=400, detail="Bu projede yeniden işlenecek medya dosyası yok.")
     video_path = MEDIA_DIR / Path(media_filename).name
     if not video_path.exists():
+        stored_url = proj.get("media_url") or ""
+        if stored_url.startswith("http://") or stored_url.startswith("https://"):
+            downloaded = media_storage.download_to_local(
+                stored_url, TMP_DIR / Path(media_filename).name
+            )
+            if downloaded:
+                video_path = downloaded
+    if not video_path.exists():
         raise HTTPException(status_code=404, detail="Medya dosyası diskte bulunamadı.")
 
     job_id = uuid.uuid4().hex[:12]
@@ -475,6 +519,7 @@ def delete_project(project_id: str, _admin: str = Depends(auth.require_admin)):
         raise HTTPException(status_code=404, detail="Proje bulunamadı.")
     media_filename = removed.get("media_filename")
     if media_filename:
+        media_storage.delete_video(media_filename)
         media_path = MEDIA_DIR / media_filename
         if media_path.exists():
             try:
