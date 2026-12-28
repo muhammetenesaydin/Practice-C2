@@ -83,6 +83,55 @@ def _ends_sentence(text: str) -> bool:
     return bool(stripped) and stripped[-1] in ".?!"
 
 
+def _norm_token(text: str) -> str:
+    return re.sub(r"[^\w]+", "", text.lower(), flags=re.UNICODE)
+
+
+def _deduplicate_words(words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Collapse overlap/stutter duplicate tokens and repeated n-gram Whisper loops."""
+    if not words:
+        return []
+
+    # 1. Remove immediate identical consecutive words within 0.6s
+    cleaned: List[Dict[str, Any]] = [words[0]]
+    for w in words[1:]:
+        prev = cleaned[-1]
+        gap = max(0.0, w["start"] - prev["end"])
+        nw = _norm_token(w["word"])
+        np = _norm_token(prev["word"])
+        if nw and nw == np and gap <= 0.6:
+            prev["end"] = max(prev["end"], w["end"])
+            continue
+        cleaned.append(w)
+
+    # 2. Collapse consecutive repeated n-gram phrases (2..6 words)
+    changed = True
+    while changed:
+        changed = False
+        out: List[Dict[str, Any]] = []
+        i = 0
+        n_total = len(cleaned)
+        while i < n_total:
+            matched_k = 0
+            for k in range(6, 1, -1):
+                if i + 2 * k <= n_total:
+                    a = [_norm_token(x["word"]) for x in cleaned[i : i + k]]
+                    b = [_norm_token(x["word"]) for x in cleaned[i + k : i + 2 * k]]
+                    if all(a) and a == b:
+                        matched_k = k
+                        break
+            if matched_k:
+                out.extend(cleaned[i : i + matched_k])
+                i += 2 * matched_k
+                changed = True
+            else:
+                out.append(cleaned[i])
+                i += 1
+        cleaned = out
+
+    return cleaned
+
+
 def _slice_wav_chunk(
     src_wav: wave.Wave_read,
     start_frame: int,
@@ -256,7 +305,7 @@ def transcribe_to_paragraphs(
     if not all_words:
         return []
 
-    # Sort and enforce monotonic timestamps
+    # Sort, enforce monotonic timestamps, and remove stutter/loop repetitions
     all_words.sort(key=lambda w: (w["start"], w["end"]))
     for i in range(1, len(all_words)):
         if all_words[i]["start"] < all_words[i - 1]["end"]:
@@ -266,21 +315,31 @@ def transcribe_to_paragraphs(
             if all_words[i]["end"] < all_words[i]["start"]:
                 all_words[i]["end"] = all_words[i]["start"]
 
+    all_words = _deduplicate_words(all_words)
+
+    min_sentence_sec = 6.5
+    max_sentence_sec = 14.0
+    hard_gap_sec = 3.5
+
     sentences: List[Dict[str, Any]] = []
     cur_words: List[Dict[str, Any]] = []
     gap_after_sentence: List[float] = []
 
     for i, w in enumerate(all_words):
         cur_words.append(w)
+        cur_dur = max(0.0, cur_words[-1]["end"] - cur_words[0]["start"])
+        is_last = i == len(all_words) - 1
         next_gap = 0.0
-        if i + 1 < len(all_words):
+        if not is_last:
             next_gap = max(0.0, all_words[i + 1]["start"] - w["end"])
 
+        natural_break = _ends_sentence(w["word"]) or next_gap > silence_threshold
         should_split = (
-            _ends_sentence(w["word"])
-            or next_gap > silence_threshold
-            or len(cur_words) >= 28
-            or i == len(all_words) - 1
+            is_last
+            or next_gap >= hard_gap_sec
+            or len(cur_words) >= 30
+            or cur_dur >= max_sentence_sec
+            or (natural_break and cur_dur >= min_sentence_sec)
         )
         if should_split:
             sent_text = " ".join(item["word"] for item in cur_words)
@@ -296,6 +355,24 @@ def transcribe_to_paragraphs(
             )
             gap_after_sentence.append(next_gap)
             cur_words = []
+
+    # Merge a tiny trailing sentence into the previous one if the pause is short
+    if len(sentences) >= 2:
+        last = sentences[-1]
+        prev = sentences[-2]
+        last_dur = max(0.0, last["end"] - last["start"])
+        prev_gap = gap_after_sentence[-2]
+        if (last_dur < 3.5 or len(last["words"]) <= 3) and prev_gap < hard_gap_sec:
+            merged_words = prev["words"] + last["words"]
+            sentences[-2] = {
+                "id": prev["id"],
+                "start": merged_words[0]["start"],
+                "end": merged_words[-1]["end"],
+                "text": " ".join(item["word"] for item in merged_words),
+                "words": merged_words,
+            }
+            sentences.pop()
+            gap_after_sentence[-2] = gap_after_sentence.pop()
 
     paragraphs: List[Dict[str, Any]] = []
     cur_sents: List[Dict[str, Any]] = []
