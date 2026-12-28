@@ -313,6 +313,11 @@ def health():
 
 @app.post("/api/auth/login")
 def admin_login(req: LoginRequest):
+    if not os.getenv("ADMIN_PASSWORD"):
+        raise HTTPException(
+            status_code=503,
+            detail="Sunucuda ADMIN_PASSWORD ortam değişkeni tanımlı değil.",
+        )
     if not auth.verify_credentials(req.username, req.password):
         raise HTTPException(status_code=401, detail="Kullanıcı adı veya şifre hatalı.")
     token = auth.create_token(req.username.strip())

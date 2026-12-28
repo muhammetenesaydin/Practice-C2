@@ -16,7 +16,7 @@ def _get_username() -> str:
 
 
 def _get_password() -> str:
-    return os.getenv("ADMIN_PASSWORD", "admin123")
+    return os.getenv("ADMIN_PASSWORD", "")
 
 
 def _get_secret() -> bytes:
@@ -34,8 +34,11 @@ def _b64url_decode(data: str) -> bytes:
 
 
 def verify_credentials(username: str, password: str) -> bool:
+    configured_pw = _get_password()
+    if not configured_pw:
+        return False
     u_ok = hmac.compare_digest(username.strip().encode("utf-8"), _get_username().encode("utf-8"))
-    p_ok = hmac.compare_digest(password.encode("utf-8"), _get_password().encode("utf-8"))
+    p_ok = hmac.compare_digest(password.encode("utf-8"), configured_pw.encode("utf-8"))
     return u_ok and p_ok
 
 
