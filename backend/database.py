@@ -1,11 +1,24 @@
 import json
+import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import hf_sync
+
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+
+
+def _resolve_storage_root() -> Path:
+    data_mount = Path("/data")
+    if data_mount.exists() and os.access(data_mount, os.W_OK):
+        return data_mount
+    return BASE_DIR
+
+
+STORAGE_ROOT = _resolve_storage_root()
+DATA_DIR = STORAGE_ROOT / "data"
 DB_PATH = DATA_DIR / "cadence.db"
 
 
@@ -35,6 +48,15 @@ def init_db() -> None:
                 vocab_notes_json TEXT NOT NULL DEFAULT '{}',
                 typing_stats_json TEXT NOT NULL DEFAULT '{}',
                 created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ielts_state (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                state_json TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
             """
@@ -112,6 +134,7 @@ def create_project(
             ),
         )
         conn.commit()
+    hf_sync.sync_db_async(DB_PATH)
     return get_project(project_id)  # type: ignore[return-value]
 
 
@@ -150,6 +173,7 @@ def update_project(
             ),
         )
         conn.commit()
+    hf_sync.sync_db_async(DB_PATH)
     return get_project(project_id)
 
 
@@ -160,4 +184,31 @@ def delete_project(project_id: str) -> Optional[Dict[str, Any]]:
     with _get_conn() as conn:
         conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
         conn.commit()
+    hf_sync.sync_db_async(DB_PATH)
     return existing
+
+
+def get_ielts_state() -> Optional[Dict[str, Any]]:
+    with _get_conn() as conn:
+        row = conn.execute(
+            "SELECT state_json FROM ielts_state WHERE id = 1"
+        ).fetchone()
+    if not row:
+        return None
+    return json.loads(row["state_json"])
+
+
+def save_ielts_state(state: Dict[str, Any]) -> Dict[str, Any]:
+    now = _now_iso()
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO ielts_state (id, state_json, updated_at)
+            VALUES (1, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at
+            """,
+            (json.dumps(state, ensure_ascii=False), now),
+        )
+        conn.commit()
+    hf_sync.sync_db_async(DB_PATH)
+    return state

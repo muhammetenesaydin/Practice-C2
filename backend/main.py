@@ -4,22 +4,24 @@ import uuid
 from pathlib import Path
 from typing import Dict, List
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 import database
+import hf_sync
 from downloader import download_youtube_video
 from models import JobStatus, Project, ProjectUpdate, YouTubeRequest
 from transcriber import extract_audio, get_media_duration, transcribe_to_paragraphs
 
 BASE_DIR = Path(__file__).resolve().parent
-MEDIA_DIR = BASE_DIR / "media"
-TMP_DIR = BASE_DIR / "tmp"
+MEDIA_DIR = database.STORAGE_ROOT / "media"
+TMP_DIR = database.STORAGE_ROOT / "tmp"
 
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 TMP_DIR.mkdir(parents=True, exist_ok=True)
+hf_sync.init_sync(database.DB_PATH)
 database.init_db()
 
 app = FastAPI(title="Cadence API", version="1.0.0")
@@ -31,8 +33,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
 JOBS: Dict[str, Dict] = {}
 JOBS_LOCK = threading.Lock()
@@ -83,6 +83,7 @@ def _process_media_job(
             duration=duration,
             paragraphs=paragraphs,
         )
+        hf_sync.sync_media_async(video_path)
 
         _set_job(
             job_id,
@@ -128,7 +129,31 @@ def _process_youtube_job(job_id: str, project_id: str, url: str, language: str =
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "cadence-api"}
+    return {
+        "status": "ok",
+        "service": "cadence-api",
+        "sync_enabled": hf_sync.is_sync_enabled(),
+    }
+
+
+@app.get("/media/{filename}")
+def serve_media(filename: str):
+    safe_name = Path(filename).name
+    path = hf_sync.ensure_media_local(safe_name, MEDIA_DIR)
+    if not path or not path.is_file():
+        raise HTTPException(status_code=404, detail="Medya dosyası bulunamadı.")
+    return FileResponse(str(path))
+
+
+@app.get("/api/ielts")
+def get_ielts():
+    return {"state": database.get_ielts_state()}
+
+
+@app.put("/api/ielts")
+def put_ielts(payload: Dict = Body(...)):
+    saved = database.save_ielts_state(payload)
+    return {"state": saved}
 
 
 @app.get("/api/projects", response_model=List[Project])

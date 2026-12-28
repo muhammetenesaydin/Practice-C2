@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { IeltsDay, IeltsState, IeltsTab, WritingDraft } from '../../data/ieltsData'
 import { loadIeltsState, saveIeltsState } from '../../lib/ieltsStorage'
+import { fetchIeltsState, saveIeltsStateApi } from '../../lib/api'
 import { IeltsDashboard } from './IeltsDashboard'
 import { AddDayModal, DayDetailModal, IeltsArchive } from './IeltsArchive'
 import { IeltsVocab } from './IeltsVocab'
@@ -34,6 +35,8 @@ export const IeltsStudio: React.FC = () => {
   const [addDayOpen, setAddDayOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimerRef = useRef<number | null>(null)
+  const hydratedRef = useRef(false)
+  const syncTimerRef = useRef<number | null>(null)
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -41,13 +44,37 @@ export const IeltsStudio: React.FC = () => {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2400)
   }, [])
 
+  // Hydrate IELTS state from backend DB on mount
+  useEffect(() => {
+    let mounted = true
+    ;(async () => {
+      const remote = await fetchIeltsState<IeltsState>()
+      if (!mounted) return
+      if (remote && Array.isArray(remote.days) && remote.days.length > 0) {
+        setState(remote)
+        saveIeltsState(remote)
+      }
+      hydratedRef.current = true
+    })()
+    return () => {
+      mounted = false
+    }
+  }, [])
+
+  // Persist to LocalStorage immediately & debounce sync to backend DB
   useEffect(() => {
     saveIeltsState(state)
+    if (!hydratedRef.current) return
+    if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current)
+    syncTimerRef.current = window.setTimeout(() => {
+      saveIeltsStateApi(state)
+    }, 800)
   }, [state])
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current)
     }
   }, [])
 

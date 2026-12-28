@@ -89,3 +89,26 @@ export async function deleteProjectApi(id: string): Promise<void> {
   const res = await fetch(`/api/projects/${id}`, { method: 'DELETE' })
   if (!res.ok) throw new Error('Proje silinemedi.')
 }
+
+export async function fetchIeltsState<T>(): Promise<T | null> {
+  try {
+    const res = await fetch('/api/ielts')
+    if (!res.ok) return null
+    const data = await res.json()
+    return (data?.state ?? null) as T | null
+  } catch {
+    return null
+  }
+}
+
+export async function saveIeltsStateApi<T>(state: T): Promise<void> {
+  try {
+    await fetch('/api/ielts', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(state),
+    })
+  } catch {
+    // ignore offline / network errors; LocalStorage still holds state
+  }
+}
