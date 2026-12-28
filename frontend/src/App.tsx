@@ -543,8 +543,8 @@ export default function App() {
           />
         </main>
       ) : (
-      <main className="grid flex-1 overflow-hidden lg:grid-cols-[54%_46%]">
-        {/* Left Panel: Video Player & Controls */}
+      <main className="flex flex-1 flex-col overflow-y-auto bg-[#0D0E10]">
+        {/* Full-Width Cinema Theater Stage on Top */}
         <VideoPlayerPanel
           project={activeProject}
           projects={projects}
@@ -578,10 +578,10 @@ export default function App() {
           onEnded={() => setIsPlaying(false)}
         />
 
-        {/* Right Panel: Tabbed Workspace */}
-        <section className="flex h-full flex-col overflow-hidden bg-[#0D0E10]">
+        {/* Tabbed Workspace Directly Below the Video */}
+        <section className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col bg-[#0D0E10] px-4 pb-8 pt-2 lg:px-6">
           {/* Animated Tab Bar */}
-          <div className="flex shrink-0 items-center gap-1 border-b border-[rgba(236,234,228,0.09)] bg-[#141518] px-4 pt-2">
+          <div className="flex shrink-0 items-center gap-1 border-b border-[rgba(236,234,228,0.09)]">
             {tabs.map((tab) => {
               const Icon = tab.icon
               const isActive = activeTab === tab.id

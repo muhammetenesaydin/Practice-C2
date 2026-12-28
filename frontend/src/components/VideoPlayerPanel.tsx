@@ -108,24 +108,25 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
   }
 
   return (
-    <aside className="flex flex-col gap-3 border-b border-[rgba(236,234,228,0.09)] bg-[#0D0E10] p-3 lg:h-full lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-4">
+    <section className="w-full shrink-0 border-b border-[rgba(236,234,228,0.09)] bg-[#08090B] px-4 py-3 lg:px-6">
+      <div className="mx-auto w-full max-w-[1180px] space-y-2.5">
       {/* Back to Library + Title */}
       {onBackToLibrary && (
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onBackToLibrary}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181B] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-white/[0.16] hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[rgba(236,234,228,0.1)] bg-[#141518] px-2.5 py-1 text-xs font-medium text-[#ECEAE4] transition-colors hover:border-[rgba(236,234,228,0.25)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>{t.backToLibrary}</span>
           </button>
-          <span className="truncate text-xs font-medium text-zinc-400">{project.title}</span>
+          <span className="truncate font-display text-sm text-[#ECEAE4] sm:text-base">{project.title}</span>
         </div>
       )}
 
-      {/* Video / Simulated Demo Stage */}
-      <div className="relative aspect-video w-full overflow-hidden rounded-md border border-[rgba(236,234,228,0.1)] bg-[#141518]">
+      {/* Cinema Video Stage (Full Width, up to 58vh tall) */}
+      <div className="relative mx-auto aspect-video max-h-[58vh] w-full overflow-hidden rounded-md border border-[rgba(236,234,228,0.12)] bg-black">
         {mainVideoUrl ? (
           <>
             <video
@@ -373,42 +374,30 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
         </div>
       )}
 
-      {/* Up Next (YouTube-style quick switcher) */}
+      {/* Compact Horizontal Up Next Strip */}
       {otherVideos.length > 0 && onSelectVideo && (
-        <div className="space-y-2.5 pt-2">
-          <div className="text-xs font-medium text-[#94918A]">
-            {t.upNext}
-          </div>
-          <div className="space-y-1.5">
-            {otherVideos.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => onSelectVideo(v.id)}
-                className="group flex w-full items-center justify-between gap-3 rounded-md border border-[rgba(236,234,228,0.08)] bg-[#141518] px-3 py-2.5 text-left transition-colors hover:border-[rgba(236,234,228,0.2)] hover:bg-[#1B1C20]"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="line-clamp-1 text-xs font-medium text-[#ECEAE4] transition-colors group-hover:text-[#E2B35A]">
-                    {v.title}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[#94918A]">
-                    {v.source_type === 'youtube'
-                      ? 'YouTube'
-                      : v.source_type === 'demo'
-                      ? 'Demo'
-                      : t.filterUploaded}
-                  </p>
-                </div>
-                {v.duration > 0 && (
-                  <span className="shrink-0 rounded bg-[#0D0E10] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[#94918A]">
-                    {formatTimeShort(v.duration)}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+          <span className="shrink-0 text-[11px] font-medium text-[#94918A]">
+            {t.upNext}:
+          </span>
+          {otherVideos.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => onSelectVideo(v.id)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[rgba(236,234,228,0.09)] bg-[#141518] px-2.5 py-1 text-[11px] text-[#ECEAE4] transition-colors hover:border-[#E2B35A]/50 hover:text-[#E2B35A]"
+            >
+              <span className="max-w-[180px] truncate">{v.title}</span>
+              {v.duration > 0 && (
+                <span className="font-mono text-[10px] tabular-nums text-[#94918A]">
+                  {formatTimeShort(v.duration)}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
       )}
-    </aside>
+      </div>
+    </section>
   )
 }

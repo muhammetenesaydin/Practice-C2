@@ -402,9 +402,9 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
         </div>
       </div>
 
-      {/* Main Monkeytype-caliber Typing Stage */}
-      <div className="flex flex-1 flex-col items-center justify-center px-6 py-8">
-        <div className="w-full max-w-2xl">
+      {/* Main Typing Stage */}
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-5 sm:px-6">
+        <div className="w-full max-w-4xl">
           {/* Thin Progress Bar */}
           <div className="mb-6 flex items-center gap-3">
             <div className="h-[2px] flex-1 overflow-hidden rounded-full bg-[rgba(236,234,228,0.09)]">
