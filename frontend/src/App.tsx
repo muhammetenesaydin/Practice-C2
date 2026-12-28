@@ -17,6 +17,7 @@ import { TopBar } from './components/TopBar'
 import { ImportModal } from './components/ImportModal'
 import { AdminLoginModal } from './components/AdminLoginModal'
 import { VideoPlayerPanel } from './components/VideoPlayerPanel'
+import { VideoLibrary } from './components/VideoLibrary'
 import { SyncTranscript } from './components/SyncTranscript'
 import { StrictTypingPanel } from './components/StrictTypingPanel'
 import { EditNotesPanel } from './components/EditNotesPanel'
@@ -46,6 +47,7 @@ export default function App() {
   )
   const [backendOnline, setBackendOnline] = useState(false)
   const [activeTab, setActiveTab] = useState<ActiveTab>('typing')
+  const [videoView, setVideoView] = useState<'home' | 'watch'>('home')
   const [uiLang, setUiLang] = useState<UiLang>(initialPrefs.uiLang || 'tr')
   const t = TRANSLATIONS[uiLang]
   const tabs: { id: ActiveTab; label: string; icon: React.FC<{ className?: string }> }[] = [
@@ -487,7 +489,10 @@ export default function App() {
     <div className="ambient-glow flex h-screen flex-col overflow-hidden bg-[#09090B] text-[#F4F4F5]">
       <TopBar
         workspace={workspace}
-        onChangeWorkspace={setWorkspace}
+        onChangeWorkspace={(ws) => {
+          setWorkspace(ws)
+          if (ws === 'video') setVideoView('home')
+        }}
         uiLang={uiLang}
         onToggleLang={() => setUiLang((l) => (l === 'tr' ? 'en' : 'tr'))}
         projects={projects}
@@ -502,9 +507,17 @@ export default function App() {
           setIsAdmin(false)
           setAdminUsername(null)
         }}
-        onSelectProject={(id) => setActiveProjectId(id)}
+        onSelectProject={(id) => {
+          setActiveProjectId(id)
+          setVideoView('watch')
+          setActiveTab('typing')
+        }}
         onDeleteProject={handleDeleteProject}
-        onLoadDemo={() => setActiveProjectId(DEMO_PROJECT.id)}
+        onLoadDemo={() => {
+          setActiveProjectId(DEMO_PROJECT.id)
+          setVideoView('watch')
+          setActiveTab('typing')
+        }}
         onOpenImport={() => setImportOpen(true)}
         onToggleMute={() => setMuted((m) => !m)}
       />
@@ -513,11 +526,29 @@ export default function App() {
         <main className="flex-1 overflow-hidden">
           <IeltsStudio />
         </main>
+      ) : videoView === 'home' ? (
+        <main className="flex-1 overflow-hidden">
+          <VideoLibrary
+            projects={projects}
+            activeProjectId={activeProject.id}
+            uiLang={uiLang}
+            isAdmin={isAdmin}
+            onSelectVideo={(id) => {
+              setActiveProjectId(id)
+              setVideoView('watch')
+              setActiveTab('typing')
+            }}
+            onDeleteVideo={handleDeleteProject}
+            onOpenImport={() => setImportOpen(true)}
+          />
+        </main>
       ) : (
       <main className="grid flex-1 overflow-hidden lg:grid-cols-[42%_58%]">
         {/* Left Panel: Video Player & Controls */}
         <VideoPlayerPanel
           project={activeProject}
+          projects={projects}
+          uiLang={uiLang}
           videoRef={videoRef}
           currentTime={currentTime}
           duration={duration}
@@ -528,6 +559,11 @@ export default function App() {
           hideSubtitles={activeTab === 'typing'}
           hasPrevSentence={activeSentenceIdx > 0}
           hasNextSentence={activeSentenceIdx >= 0 && activeSentenceIdx < allSentences.length - 1}
+          onBackToLibrary={() => setVideoView('home')}
+          onSelectVideo={(id) => {
+            setActiveProjectId(id)
+            setActiveTab('typing')
+          }}
           onTogglePlay={handleTogglePlay}
           onSeek={handleSeek}
           onSeekRelative={handleSeekRelative}

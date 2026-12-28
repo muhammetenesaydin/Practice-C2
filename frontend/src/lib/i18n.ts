@@ -108,6 +108,15 @@ export const TRANSLATIONS = {
     username: 'Kullanıcı Adı',
     password: 'Şifre',
     loginBtn: 'Giriş Yap',
+    // YouTube-style Library
+    libraryTitle: 'Videolar',
+    searchVideos: 'Video ara...',
+    filterAll: 'Tümü',
+    filterUploaded: 'Yüklenenler',
+    videosCount: 'video',
+    backToLibrary: 'Tüm Videolar',
+    upNext: 'Sıradaki Videolar',
+    noMatchingVideos: 'Aramanla eşleşen video bulunamadı.',
   },
   en: {
     brand: 'Cadence',
@@ -216,5 +225,14 @@ export const TRANSLATIONS = {
     username: 'Username',
     password: 'Password',
     loginBtn: 'Sign In',
+    // YouTube-style Library
+    libraryTitle: 'Videos',
+    searchVideos: 'Search videos...',
+    filterAll: 'All',
+    filterUploaded: 'Uploaded',
+    videosCount: 'videos',
+    backToLibrary: 'All Videos',
+    upNext: 'Up Next',
+    noMatchingVideos: 'No videos match your search.',
   },
 } as const

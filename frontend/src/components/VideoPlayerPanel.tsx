@@ -9,13 +9,17 @@ import {
   Keyboard,
   Sparkles,
   Subtitles,
+  ArrowLeft,
 } from 'lucide-react'
 import { Project, Sentence } from '../types'
 import { formatTimeShort } from '../lib/subtitleExport'
 import { resolveMediaUrl } from '../lib/api'
+import { TRANSLATIONS, UiLang } from '../lib/i18n'
 
 interface VideoPlayerPanelProps {
   project: Project
+  projects?: Project[]
+  uiLang?: UiLang
   videoRef: React.RefObject<HTMLVideoElement>
   currentTime: number
   duration: number
@@ -26,6 +30,8 @@ interface VideoPlayerPanelProps {
   hideSubtitles?: boolean
   hasPrevSentence: boolean
   hasNextSentence: boolean
+  onBackToLibrary?: () => void
+  onSelectVideo?: (id: string) => void
   onTogglePlay: () => void
   onSeek: (time: number) => void
   onSeekRelative: (delta: number) => void
@@ -44,6 +50,8 @@ const RATES = [0.5, 0.75, 1, 1.25, 1.5]
 
 export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
   project,
+  projects = [],
+  uiLang = 'tr',
   videoRef,
   currentTime,
   duration,
@@ -54,6 +62,8 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
   hideSubtitles = false,
   hasPrevSentence,
   hasNextSentence,
+  onBackToLibrary,
+  onSelectVideo,
   onTogglePlay,
   onSeek,
   onSeekRelative,
@@ -67,10 +77,15 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
   onLoadedMetadata,
   onEnded,
 }) => {
+  const t = TRANSLATIONS[uiLang]
   const [showCaptions, setShowCaptions] = useState(false)
   const sentences = useMemo(
     () => project.paragraphs.flatMap((p) => p.sentences),
     [project.paragraphs]
+  )
+  const otherVideos = useMemo(
+    () => projects.filter((p) => p.id !== project.id),
+    [projects, project.id]
   )
 
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0
@@ -83,6 +98,21 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
 
   return (
     <aside className="flex flex-col gap-4 border-b border-white/[0.08] bg-[#111114]/60 p-4 lg:h-full lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
+      {/* Back to Library + Title */}
+      {onBackToLibrary && (
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={onBackToLibrary}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181B] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-white/[0.16] hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>{t.backToLibrary}</span>
+          </button>
+          <span className="truncate text-xs font-medium text-zinc-400">{project.title}</span>
+        </div>
+      )}
+
       {/* Video / Simulated Demo Stage */}
       <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0B0B0E] shadow-xl shadow-black/40">
         {project.media_url ? (
@@ -285,11 +315,62 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
           </div>
           {hideSubtitles ? (
             <p className="text-xs text-zinc-500">
-              Altyazı, yazma pratiği boyunca gizlendi.
+              {t.subsHiddenNote}
             </p>
           ) : (
             <p className="text-sm leading-relaxed text-[#E4E4E7]">{activeSentence.text}</p>
           )}
+        </div>
+      )}
+
+      {/* Up Next (YouTube-style quick switcher) */}
+      {otherVideos.length > 0 && onSelectVideo && (
+        <div className="space-y-2 pt-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            {t.upNext}
+          </div>
+          <div className="space-y-2">
+            {otherVideos.map((v) => {
+              const thumbUrl = resolveMediaUrl(v.media_url)
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => onSelectVideo(v.id)}
+                  className="group flex w-full items-center gap-3 rounded-xl border border-white/[0.06] bg-[#18181B]/50 p-2 text-left transition-colors hover:border-white/[0.14] hover:bg-[#18181B]"
+                >
+                  <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-lg bg-[#0B0B0E]">
+                    {thumbUrl ? (
+                      <video
+                        src={`${thumbUrl}#t=2`}
+                        preload="metadata"
+                        muted
+                        playsInline
+                        className="pointer-events-none h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#191930] to-[#1D1530]">
+                        <Sparkles className="h-4 w-4 text-indigo-400" />
+                      </div>
+                    )}
+                    {v.duration > 0 && (
+                      <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 font-mono text-[9px] font-semibold tabular-nums text-white">
+                        {formatTimeShort(v.duration)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 text-xs font-medium text-[#E4E4E7] transition-colors group-hover:text-indigo-200">
+                      {v.title}
+                    </p>
+                    <p className="mt-1 text-[10px] uppercase tracking-wider text-zinc-500">
+                      {v.source_type}
+                    </p>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
     </aside>

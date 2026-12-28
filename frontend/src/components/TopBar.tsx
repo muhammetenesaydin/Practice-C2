@@ -85,14 +85,19 @@ export const TopBar: React.FC<TopBarProps> = ({
     <header className="relative z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#111114]/90 px-4 backdrop-blur-md">
       {/* Left: Brand & Project Switcher */}
       <div className="flex items-center gap-3 min-w-0">
-        <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => onChangeWorkspace('video')}
+          className="flex items-center gap-2 shrink-0 rounded-lg transition-opacity hover:opacity-85"
+          title={t.backToLibrary}
+        >
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 shadow-inner shadow-white/20">
             <Film className="h-3.5 w-3.5 text-white" />
           </div>
           <span className="text-sm font-semibold tracking-tight text-[#F4F4F5]">
             Cadence
           </span>
-        </div>
+        </button>
 
         <div className="h-4 w-px bg-white/[0.1]" />
 
