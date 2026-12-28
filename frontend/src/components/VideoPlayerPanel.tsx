@@ -10,6 +10,8 @@ import {
   Sparkles,
   Subtitles,
   ArrowLeft,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react'
 import { Project, Sentence } from '../types'
 import { formatTimeShort } from '../lib/subtitleExport'
@@ -79,6 +81,14 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
 }) => {
   const t = TRANSLATIONS[uiLang]
   const [showCaptions, setShowCaptions] = useState(false)
+  const [isBuffering, setIsBuffering] = useState(false)
+  const [videoError, setVideoError] = useState<string | null>(null)
+  const mainVideoUrl = resolveMediaUrl(project.media_url)
+
+  React.useEffect(() => {
+    setVideoError(null)
+    setIsBuffering(Boolean(mainVideoUrl))
+  }, [project.id, mainVideoUrl])
   const sentences = useMemo(
     () => project.paragraphs.flatMap((p) => p.sentences),
     [project.paragraphs]
@@ -115,17 +125,45 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
 
       {/* Video / Simulated Demo Stage */}
       <div className="relative aspect-video w-full overflow-hidden rounded-md border border-[rgba(236,234,228,0.1)] bg-[#141518]">
-        {project.media_url ? (
-          <video
-            ref={videoRef}
-            src={resolveMediaUrl(project.media_url) || undefined}
-            className="h-full w-full object-contain"
-            onClick={onTogglePlay}
-            onTimeUpdate={(e) => onTimeUpdate(e.currentTarget.currentTime)}
-            onLoadedMetadata={(e) => onLoadedMetadata(e.currentTarget.duration)}
-            onEnded={onEnded}
-            playsInline
-          />
+        {mainVideoUrl ? (
+          <>
+            <video
+              key={project.id}
+              ref={videoRef}
+              src={mainVideoUrl}
+              preload="auto"
+              className="h-full w-full object-contain"
+              onClick={onTogglePlay}
+              onLoadStart={() => setIsBuffering(true)}
+              onWaiting={() => setIsBuffering(true)}
+              onCanPlay={() => setIsBuffering(false)}
+              onLoadedData={() => setIsBuffering(false)}
+              onPlaying={() => setIsBuffering(false)}
+              onError={() => {
+                setIsBuffering(false)
+                setVideoError(
+                  uiLang === 'tr'
+                    ? 'Video yüklenemedi. Supabase bucket ayarlarını veya bağlantıyı kontrol edin.'
+                    : 'Could not load video. Check Supabase bucket permissions or connection.'
+                )
+              }}
+              onTimeUpdate={(e) => onTimeUpdate(e.currentTarget.currentTime)}
+              onLoadedMetadata={(e) => onLoadedMetadata(e.currentTarget.duration)}
+              onEnded={onEnded}
+              playsInline
+            />
+            {isBuffering && !videoError && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
+                <Loader2 className="h-7 w-7 animate-spin text-[#E2B35A]" />
+              </div>
+            )}
+            {videoError && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#141518]/95 px-6 text-center text-xs text-[#E06C65]">
+                <AlertCircle className="h-6 w-6" />
+                <span>{videoError}</span>
+              </div>
+            )}
+          </>
         ) : (
           <div
             onClick={onTogglePlay}
@@ -329,47 +367,33 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
           <div className="text-xs font-medium text-[#94918A]">
             {t.upNext}
           </div>
-          <div className="space-y-2">
-            {otherVideos.map((v) => {
-              const thumbUrl = resolveMediaUrl(v.media_url)
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => onSelectVideo(v.id)}
-                  className="group flex w-full items-center gap-3 rounded-xl border border-white/[0.06] bg-[#18181B]/50 p-2 text-left transition-colors hover:border-white/[0.14] hover:bg-[#18181B]"
-                >
-                  <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-lg bg-[#0B0B0E]">
-                    {thumbUrl ? (
-                      <video
-                        src={`${thumbUrl}#t=2`}
-                        preload="metadata"
-                        muted
-                        playsInline
-                        className="pointer-events-none h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#191930] to-[#1D1530]">
-                        <Sparkles className="h-4 w-4 text-indigo-400" />
-                      </div>
-                    )}
-                    {v.duration > 0 && (
-                      <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 font-mono text-[9px] font-semibold tabular-nums text-white">
-                        {formatTimeShort(v.duration)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-xs font-medium text-[#E4E4E7] transition-colors group-hover:text-indigo-200">
-                      {v.title}
-                    </p>
-                    <p className="mt-1 text-[10px] uppercase tracking-wider text-zinc-500">
-                      {v.source_type}
-                    </p>
-                  </div>
-                </button>
-              )
-            })}
+          <div className="space-y-1.5">
+            {otherVideos.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => onSelectVideo(v.id)}
+                className="group flex w-full items-center justify-between gap-3 rounded-md border border-[rgba(236,234,228,0.08)] bg-[#141518] px-3 py-2.5 text-left transition-colors hover:border-[rgba(236,234,228,0.2)] hover:bg-[#1B1C20]"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-1 text-xs font-medium text-[#ECEAE4] transition-colors group-hover:text-[#E2B35A]">
+                    {v.title}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#94918A]">
+                    {v.source_type === 'youtube'
+                      ? 'YouTube'
+                      : v.source_type === 'demo'
+                      ? 'Demo'
+                      : t.filterUploaded}
+                  </p>
+                </div>
+                {v.duration > 0 && (
+                  <span className="shrink-0 rounded bg-[#0D0E10] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[#94918A]">
+                    {formatTimeShort(v.duration)}
+                  </span>
+                )}
+              </button>
+            ))}
           </div>
         </div>
       )}
