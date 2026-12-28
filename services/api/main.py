@@ -1,0 +1,399 @@
+import os
+import shutil
+import threading
+import uuid
+from pathlib import Path
+from typing import Dict, List
+
+import httpx
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+
+import database
+import hf_sync
+from models import JobStatus, Project, ProjectUpdate, YouTubeRequest
+
+BASE_DIR = Path(__file__).resolve().parent
+MEDIA_DIR = database.STORAGE_ROOT / "media"
+TMP_DIR = database.STORAGE_ROOT / "tmp"
+
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+TMP_DIR.mkdir(parents=True, exist_ok=True)
+hf_sync.init_sync(database.DB_PATH)
+database.init_db()
+
+
+def _normalize_worker_url(raw: str) -> str:
+    url = raw.strip().rstrip("/")
+    if not url:
+        return "http://127.0.0.1:8001"
+    if not url.startswith("http://") and not url.startswith("https://"):
+        url = f"https://{url}"
+    return url
+
+
+WORKER_URL = _normalize_worker_url(os.getenv("WORKER_URL", "http://127.0.0.1:8001"))
+WORKER_SECRET = os.getenv("WORKER_SECRET", "").strip()
+WORKER_TIMEOUT = float(os.getenv("WORKER_TIMEOUT", "600"))
+
+app = FastAPI(title="Cadence Core API", version="2.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+JOBS: Dict[str, Dict] = {}
+JOBS_LOCK = threading.Lock()
+
+
+def _worker_headers() -> Dict[str, str]:
+    if WORKER_SECRET:
+        return {"X-Worker-Secret": WORKER_SECRET}
+    return {}
+
+
+def _set_job(job_id: str, **kwargs) -> None:
+    with JOBS_LOCK:
+        if job_id not in JOBS:
+            JOBS[job_id] = {
+                "job_id": job_id,
+                "status": "pending",
+                "progress": 0,
+                "message": "",
+                "project_id": None,
+                "error": None,
+            }
+        JOBS[job_id].update(kwargs)
+
+
+def _dispatch_upload_job(
+    job_id: str,
+    project_id: str,
+    title: str,
+    video_path: Path,
+    language: str,
+) -> None:
+    try:
+        _set_job(
+            job_id,
+            status="transcribing",
+            progress=35,
+            message="Medya işçisi (worker) transkripsiyon yapıyor...",
+        )
+        with httpx.Client(timeout=WORKER_TIMEOUT) as client:
+            with video_path.open("rb") as f:
+                resp = client.post(
+                    f"{WORKER_URL}/worker/transcribe",
+                    headers=_worker_headers(),
+                    files={"file": (video_path.name, f, "application/octet-stream")},
+                    data={"language": language},
+                )
+        if resp.status_code != 200:
+            raise RuntimeError(f"Worker hatası ({resp.status_code}): {resp.text[:300]}")
+        data = resp.json()
+
+        database.create_project(
+            project_id=project_id,
+            title=title,
+            source_type="upload",
+            source_url=None,
+            media_filename=video_path.name,
+            duration=float(data.get("duration") or 0.0),
+            paragraphs=data.get("paragraphs") or [],
+        )
+        hf_sync.sync_media_async(video_path)
+
+        _set_job(
+            job_id,
+            status="completed",
+            progress=100,
+            message="Transkripsiyon tamamlandı!",
+            project_id=project_id,
+        )
+    except Exception as exc:
+        _set_job(
+            job_id,
+            status="error",
+            progress=0,
+            message="İşlem sırasında hata oluştu.",
+            error=str(exc),
+        )
+
+
+def _dispatch_youtube_job(
+    job_id: str,
+    project_id: str,
+    url: str,
+    language: str,
+) -> None:
+    try:
+        _set_job(
+            job_id,
+            status="downloading",
+            progress=20,
+            message="Worker YouTube videosunu indirip işliyor...",
+        )
+        with httpx.Client(timeout=WORKER_TIMEOUT) as client:
+            resp = client.post(
+                f"{WORKER_URL}/worker/youtube",
+                headers=_worker_headers(),
+                json={"url": url, "language": language},
+            )
+            if resp.status_code != 200:
+                raise RuntimeError(f"Worker hatası ({resp.status_code}): {resp.text[:300]}")
+            data = resp.json()
+
+            media_file = data["media_file"]
+            media_ext = data.get("media_ext", ".mp4")
+            local_path = MEDIA_DIR / f"{project_id}{media_ext}"
+
+            _set_job(
+                job_id,
+                status="extracting",
+                progress=82,
+                message="Video API depolamasına aktarılıyor...",
+            )
+            with client.stream(
+                "GET",
+                f"{WORKER_URL}/worker/media/{media_file}",
+                headers=_worker_headers(),
+            ) as stream_resp:
+                stream_resp.raise_for_status()
+                with local_path.open("wb") as out:
+                    for chunk in stream_resp.iter_bytes():
+                        out.write(chunk)
+
+        database.create_project(
+            project_id=project_id,
+            title=data.get("title") or "YouTube Video",
+            source_type="youtube",
+            source_url=url,
+            media_filename=local_path.name,
+            duration=float(data.get("duration") or 0.0),
+            paragraphs=data.get("paragraphs") or [],
+        )
+        hf_sync.sync_media_async(local_path)
+
+        _set_job(
+            job_id,
+            status="completed",
+            progress=100,
+            message="Transkripsiyon tamamlandı!",
+            project_id=project_id,
+        )
+    except Exception as exc:
+        _set_job(
+            job_id,
+            status="error",
+            progress=0,
+            message="YouTube videosu işlenemedi.",
+            error=str(exc),
+        )
+
+
+def _dispatch_retranscribe_job(
+    job_id: str,
+    project_id: str,
+    video_path: Path,
+    language: str,
+) -> None:
+    try:
+        _set_job(
+            job_id,
+            status="transcribing",
+            progress=35,
+            message="Worker parçalı yeniden transkripsiyon yapıyor...",
+        )
+        with httpx.Client(timeout=WORKER_TIMEOUT) as client:
+            with video_path.open("rb") as f:
+                resp = client.post(
+                    f"{WORKER_URL}/worker/transcribe",
+                    headers=_worker_headers(),
+                    files={"file": (video_path.name, f, "application/octet-stream")},
+                    data={"language": language},
+                )
+        if resp.status_code != 200:
+            raise RuntimeError(f"Worker hatası ({resp.status_code}): {resp.text[:300]}")
+        data = resp.json()
+
+        database.update_project(
+            project_id=project_id,
+            paragraphs=data.get("paragraphs") or [],
+        )
+        _set_job(
+            job_id,
+            status="completed",
+            progress=100,
+            message="Transkript yüksek hassasiyetle güncellendi!",
+            project_id=project_id,
+        )
+    except Exception as exc:
+        _set_job(
+            job_id,
+            status="error",
+            progress=0,
+            message="Yeniden transkripsiyon sırasında hata oluştu.",
+            error=str(exc),
+        )
+
+
+@app.get("/api/health")
+def health():
+    return {
+        "status": "ok",
+        "service": "cadence-api",
+        "worker_url": WORKER_URL,
+        "sync_enabled": hf_sync.is_sync_enabled(),
+    }
+
+
+@app.get("/media/{filename}")
+def serve_media(filename: str):
+    safe_name = Path(filename).name
+    path = hf_sync.ensure_media_local(safe_name, MEDIA_DIR)
+    if not path or not path.is_file():
+        raise HTTPException(status_code=404, detail="Medya dosyası bulunamadı.")
+    return FileResponse(str(path))
+
+
+@app.get("/api/ielts")
+def get_ielts():
+    return {"state": database.get_ielts_state()}
+
+
+@app.put("/api/ielts")
+def put_ielts(payload: Dict = Body(...)):
+    saved = database.save_ielts_state(payload)
+    return {"state": saved}
+
+
+@app.get("/api/projects", response_model=List[Project])
+def list_projects():
+    return database.list_projects()
+
+
+@app.get("/api/projects/{project_id}", response_model=Project)
+def get_project(project_id: str):
+    proj = database.get_project(project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Proje bulunamadı.")
+    return proj
+
+
+@app.post("/api/projects/upload", response_model=JobStatus)
+async def upload_video(file: UploadFile = File(...), language: str = Form("auto")):
+    allowed = {".mp4", ".webm", ".mov", ".mkv", ".m4a", ".mp3", ".wav"}
+    suffix = Path(file.filename or "video.mp4").suffix.lower() or ".mp4"
+    if suffix not in allowed:
+        raise HTTPException(status_code=400, detail=f"Desteklenmeyen dosya formatı: {suffix}")
+
+    project_id = uuid.uuid4().hex[:12]
+    job_id = uuid.uuid4().hex[:12]
+    dest_path = MEDIA_DIR / f"{project_id}{suffix}"
+
+    with dest_path.open("wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    title = Path(file.filename or "Yüklenen Video").stem
+    _set_job(job_id, status="pending", progress=10, message="Video alındı, worker'a gönderiliyor...")
+
+    t = threading.Thread(
+        target=_dispatch_upload_job,
+        args=(job_id, project_id, title, dest_path, language),
+        daemon=True,
+    )
+    t.start()
+    return JOBS[job_id]
+
+
+@app.post("/api/projects/youtube", response_model=JobStatus)
+def import_youtube(req: YouTubeRequest):
+    url = req.url.strip()
+    if not url:
+        raise HTTPException(status_code=400, detail="Geçerli bir YouTube URL'i girin.")
+
+    project_id = uuid.uuid4().hex[:12]
+    job_id = uuid.uuid4().hex[:12]
+    _set_job(job_id, status="pending", progress=10, message="YouTube görevi worker'a iletiliyor...")
+
+    t = threading.Thread(
+        target=_dispatch_youtube_job,
+        args=(job_id, project_id, url, req.language),
+        daemon=True,
+    )
+    t.start()
+    return JOBS[job_id]
+
+
+@app.post("/api/projects/{project_id}/retranscribe", response_model=JobStatus)
+def retranscribe_project(project_id: str, language: str = "auto"):
+    proj = database.get_project(project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Proje bulunamadı.")
+    media_filename = proj.get("media_filename")
+    if not media_filename:
+        raise HTTPException(status_code=400, detail="Bu projede yeniden işlenecek medya dosyası yok.")
+    video_path = hf_sync.ensure_media_local(media_filename, MEDIA_DIR)
+    if not video_path or not video_path.exists():
+        raise HTTPException(status_code=404, detail="Medya dosyası diskte bulunamadı.")
+
+    job_id = uuid.uuid4().hex[:12]
+    _set_job(job_id, status="pending", progress=10, message="Parçalı yeniden transkripsiyon başlatılıyor...")
+
+    t = threading.Thread(
+        target=_dispatch_retranscribe_job,
+        args=(job_id, project_id, video_path, language),
+        daemon=True,
+    )
+    t.start()
+    return JOBS[job_id]
+
+
+@app.put("/api/projects/{project_id}", response_model=Project)
+def update_project(project_id: str, payload: ProjectUpdate):
+    paragraphs = [p.model_dump() for p in payload.paragraphs] if payload.paragraphs is not None else None
+    typing_stats = (
+        {k: v.model_dump() for k, v in payload.typing_stats.items()}
+        if payload.typing_stats is not None
+        else None
+    )
+    updated = database.update_project(
+        project_id=project_id,
+        title=payload.title,
+        paragraphs=paragraphs,
+        vocab_notes=payload.vocab_notes,
+        typing_stats=typing_stats,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Proje bulunamadı.")
+    return updated
+
+
+@app.delete("/api/projects/{project_id}")
+def delete_project(project_id: str):
+    removed = database.delete_project(project_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Proje bulunamadı.")
+    media_filename = removed.get("media_filename")
+    if media_filename:
+        media_path = MEDIA_DIR / media_filename
+        if media_path.exists():
+            try:
+                media_path.unlink()
+            except OSError:
+                pass
+    return {"deleted": True, "id": project_id}
+
+
+@app.get("/api/jobs/{job_id}", response_model=JobStatus)
+def get_job(job_id: str):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="İş bulunamadı.")
+    return job

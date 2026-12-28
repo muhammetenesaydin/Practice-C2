@@ -1,11 +1,51 @@
 services:
+  # 1. Heavy Media & Transcription Worker (dedicated 512 MB RAM for Whisper + ffmpeg + yt-dlp)
   - type: web
-    name: practice-c2
+    name: cadence-worker
     runtime: docker
     plan: free
-    healthCheckPath: /api/health
+    dockerfilePath: ./services/worker/Dockerfile
+    dockerContext: ./services/worker
+    healthCheckPath: /worker/health
     envVars:
       - key: WHISPER_MODEL
         value: tiny
       - key: OMP_NUM_THREADS
         value: "1"
+
+  # 2. Lightweight Core API (SQLite + optional HF Dataset sync + job orchestration)
+  - type: web
+    name: cadence-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./services/api/Dockerfile
+    dockerContext: ./services/api
+    healthCheckPath: /api/health
+    envVars:
+      - key: WORKER_URL
+        fromService:
+          type: web
+          name: cadence-worker
+          property: host
+      - key: HF_TOKEN
+        sync: false
+      - key: HF_DATASET_REPO
+        sync: false
+
+  # 3. Frontend Static Site (Always-on CDN, free, instant load)
+  - type: web
+    name: cadence-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: cadence-api
+          property: host

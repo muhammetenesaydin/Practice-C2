@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { Project, Sentence } from '../types'
 import { formatTimeShort } from '../lib/subtitleExport'
+import { resolveMediaUrl } from '../lib/api'
 
 interface VideoPlayerPanelProps {
   project: Project
@@ -87,7 +88,7 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
         {project.media_url ? (
           <video
             ref={videoRef}
-            src={project.media_url}
+            src={resolveMediaUrl(project.media_url) || undefined}
             className="h-full w-full object-contain"
             onClick={onTogglePlay}
             onTimeUpdate={(e) => onTimeUpdate(e.currentTarget.currentTime)}

@@ -1,0 +1,37 @@
+services:
+  worker:
+    build:
+      context: ./services/worker
+    environment:
+      - WHISPER_MODEL=small
+      - OMP_NUM_THREADS=2
+      - PORT=8001
+    ports:
+      - "8001:8001"
+
+  api:
+    build:
+      context: ./services/api
+    environment:
+      - WORKER_URL=http://worker:8001
+      - PORT=8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./services/api/data:/app/data
+      - ./services/api/media:/app/media
+    depends_on:
+      - worker
+
+  web:
+    image: node:20-slim
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+    environment:
+      - VITE_API_BASE_URL=http://localhost:8000
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0 --port 5173"
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api

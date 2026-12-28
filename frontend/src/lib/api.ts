@@ -1,8 +1,26 @@
 import { JobStatus, Paragraph, Project, TypingStat } from '../types'
 
+function resolveApiBase(): string {
+  const raw = (import.meta.env.VITE_API_BASE_URL as string | undefined) || ''
+  const trimmed = raw.trim().replace(/\/+$/, '')
+  if (!trimmed) return ''
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed
+  }
+  return `https://${trimmed}`
+}
+
+export const API_BASE = resolveApiBase()
+
+export function resolveMediaUrl(url?: string | null): string | null {
+  if (!url) return null
+  if (url.startsWith('http://') || url.startsWith('https://')) return url
+  return `${API_BASE}${url}`
+}
+
 export async function checkHealth(): Promise<boolean> {
   try {
-    const res = await fetch('/api/health')
+    const res = await fetch(`${API_BASE}/api/health`)
     return res.ok
   } catch {
     return false
@@ -10,13 +28,13 @@ export async function checkHealth(): Promise<boolean> {
 }
 
 export async function fetchProjects(): Promise<Project[]> {
-  const res = await fetch('/api/projects')
+  const res = await fetch(`${API_BASE}/api/projects`)
   if (!res.ok) throw new Error('Projeler alınamadı.')
   return res.json()
 }
 
 export async function fetchProject(id: string): Promise<Project> {
-  const res = await fetch(`/api/projects/${id}`)
+  const res = await fetch(`${API_BASE}/api/projects/${id}`)
   if (!res.ok) throw new Error('Proje bulunamadı.')
   return res.json()
 }
@@ -25,7 +43,7 @@ export async function uploadVideoFile(file: File, language = 'auto'): Promise<Jo
   const form = new FormData()
   form.append('file', file)
   form.append('language', language)
-  const res = await fetch('/api/projects/upload', {
+  const res = await fetch(`${API_BASE}/api/projects/upload`, {
     method: 'POST',
     body: form,
   })
@@ -37,7 +55,7 @@ export async function uploadVideoFile(file: File, language = 'auto'): Promise<Jo
 }
 
 export async function importYouTubeUrl(url: string, language = 'auto'): Promise<JobStatus> {
-  const res = await fetch('/api/projects/youtube', {
+  const res = await fetch(`${API_BASE}/api/projects/youtube`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url, language }),
@@ -50,7 +68,7 @@ export async function importYouTubeUrl(url: string, language = 'auto'): Promise<
 }
 
 export async function pollJob(jobId: string): Promise<JobStatus> {
-  const res = await fetch(`/api/jobs/${jobId}`)
+  const res = await fetch(`${API_BASE}/api/jobs/${jobId}`)
   if (!res.ok) throw new Error('İş durumu alınamadı.')
   return res.json()
 }
@@ -64,7 +82,7 @@ export async function updateProjectApi(
     typing_stats?: Record<string, TypingStat>
   }
 ): Promise<Project> {
-  const res = await fetch(`/api/projects/${id}`, {
+  const res = await fetch(`${API_BASE}/api/projects/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -75,7 +93,7 @@ export async function updateProjectApi(
 
 export async function retranscribeProject(id: string, language = 'auto'): Promise<JobStatus> {
   const res = await fetch(
-    `/api/projects/${id}/retranscribe?language=${encodeURIComponent(language)}`,
+    `${API_BASE}/api/projects/${id}/retranscribe?language=${encodeURIComponent(language)}`,
     { method: 'POST' }
   )
   if (!res.ok) {
@@ -86,13 +104,13 @@ export async function retranscribeProject(id: string, language = 'auto'): Promis
 }
 
 export async function deleteProjectApi(id: string): Promise<void> {
-  const res = await fetch(`/api/projects/${id}`, { method: 'DELETE' })
+  const res = await fetch(`${API_BASE}/api/projects/${id}`, { method: 'DELETE' })
   if (!res.ok) throw new Error('Proje silinemedi.')
 }
 
 export async function fetchIeltsState<T>(): Promise<T | null> {
   try {
-    const res = await fetch('/api/ielts')
+    const res = await fetch(`${API_BASE}/api/ielts`)
     if (!res.ok) return null
     const data = await res.json()
     return (data?.state ?? null) as T | null
@@ -103,7 +121,7 @@ export async function fetchIeltsState<T>(): Promise<T | null> {
 
 export async function saveIeltsStateApi<T>(state: T): Promise<void> {
   try {
-    await fetch('/api/ielts', {
+    await fetch(`${API_BASE}/api/ielts`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(state),
