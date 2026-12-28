@@ -10,10 +10,13 @@ import {
   Sparkles,
   Youtube,
   Upload,
+  GraduationCap,
 } from 'lucide-react'
 import { Project } from '../types'
 
 interface TopBarProps {
+  workspace: 'video' | 'ielts'
+  onChangeWorkspace: (ws: 'video' | 'ielts') => void
   projects: Project[]
   activeProject: Project | null
   muted: boolean
@@ -26,6 +29,8 @@ interface TopBarProps {
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
+  workspace,
+  onChangeWorkspace,
   projects,
   activeProject,
   muted,
@@ -75,8 +80,37 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <div className="h-4 w-px bg-white/[0.1]" />
 
-        {/* Project Selector */}
-        <div className="relative min-w-0" ref={menuRef}>
+        {/* Workspace Switcher */}
+        <div className="flex shrink-0 items-center rounded-lg border border-white/[0.08] bg-[#18181B] p-0.5">
+          <button
+            type="button"
+            onClick={() => onChangeWorkspace('video')}
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              workspace === 'video'
+                ? 'bg-[#27272A] text-[#F4F4F5] shadow-sm'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Film className="h-3 w-3" />
+            <span className="hidden sm:inline">Video &amp; Yazma</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeWorkspace('ielts')}
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              workspace === 'ielts'
+                ? 'bg-indigo-500/20 text-indigo-200 shadow-sm'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <GraduationCap className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">IELTS C2 Studio</span>
+          </button>
+        </div>
+
+        {/* Project Selector (video workspace only) */}
+        {workspace === 'video' && (
+          <div className="relative min-w-0" ref={menuRef}>
           <button
             onClick={() => setMenuOpen((v) => !v)}
             className="flex max-w-[260px] sm:max-w-[340px] items-center gap-2 rounded-lg border border-white/[0.08] bg-[#18181B] px-2.5 py-1.5 text-left text-xs font-medium text-[#E4E4E7] transition-colors hover:border-white/[0.15] hover:bg-[#222226]"
@@ -152,8 +186,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Backend Status Dot */}
+        {workspace === 'video' && (
         <div
           title={
             backendOnline
@@ -169,11 +205,13 @@ export const TopBar: React.FC<TopBarProps> = ({
           />
           {backendOnline ? 'API Bağlı' : 'Demo Modu'}
         </div>
+        )}
       </div>
 
       {/* Right: Actions */}
       <div className="flex items-center gap-2">
         {/* Shortcuts Info */}
+        {workspace === 'video' && (
         <div className="relative" ref={shortcutsRef}>
           <button
             onClick={() => setShortcutsOpen((v) => !v)}
@@ -196,6 +234,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Sound Mute Toggle */}
         <button
@@ -212,6 +251,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
 
         {/* Add Video CTA */}
+        {workspace === 'video' && (
         <button
           onClick={onOpenImport}
           className="flex h-8 items-center gap-1.5 rounded-lg bg-indigo-500 px-3 text-xs font-medium text-white shadow-sm shadow-indigo-500/25 transition-all hover:bg-indigo-400 active:scale-[0.98]"
@@ -219,6 +259,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Plus className="h-3.5 w-3.5" />
           <span>Video Ekle</span>
         </button>
+        )}
       </div>
     </header>
   )

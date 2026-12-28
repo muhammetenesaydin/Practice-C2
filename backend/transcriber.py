@@ -1,6 +1,8 @@
+import math
 import os
 import re
 import subprocess
+import wave
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -27,6 +29,10 @@ def get_media_duration(path: Path) -> float:
 
 
 def extract_audio(video_path: Path, wav_path: Path) -> Path:
+    """
+    Extract 16kHz mono PCM WAV locked strictly to video PTS (0.000s)
+    so variable-frame-rate or YouTube streams never drift out of sync.
+    """
     wav_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         "ffmpeg",
@@ -34,6 +40,8 @@ def extract_audio(video_path: Path, wav_path: Path) -> Path:
         "-i",
         str(video_path),
         "-vn",
+        "-af",
+        "aresample=async=1000:first_pts=0",
         "-acodec",
         "pcm_s16le",
         "-ar",
@@ -53,7 +61,7 @@ def get_whisper_model():
 
     from faster_whisper import WhisperModel
 
-    model_name = os.getenv("WHISPER_MODEL", "base.en")
+    model_name = os.getenv("WHISPER_MODEL", "small.en")
 
     # Try CUDA float16 first, cleanly fall back to CPU int8
     try:
@@ -75,39 +83,57 @@ def _ends_sentence(text: str) -> bool:
     return bool(stripped) and stripped[-1] in ".?!"
 
 
-def transcribe_to_paragraphs(
-    wav_path: Path,
-    silence_threshold: float = 1.2,
-    progress_cb: Optional[Callable[[int, str], None]] = None,
+def _slice_wav_chunk(
+    src_wav: wave.Wave_read,
+    start_frame: int,
+    end_frame: int,
+    dest_path: Path,
+) -> None:
+    src_wav.setpos(start_frame)
+    frames = src_wav.readframes(max(0, end_frame - start_frame))
+    with wave.open(str(dest_path), "wb") as out:
+        out.setnchannels(src_wav.getnchannels())
+        out.setsampwidth(src_wav.getsampwidth())
+        out.setframerate(src_wav.getframerate())
+        out.writeframes(frames)
+
+
+def _transcribe_single_chunk(
+    model: Any,
+    chunk_wav: Path,
+    offset_sec: float,
+    keep_from: float,
+    keep_until: float,
 ) -> List[Dict[str, Any]]:
-    if progress_cb:
-        progress_cb(60, "Whisper modeli yükleniyor...")
-
-    model = get_whisper_model()
-
-    if progress_cb:
-        progress_cb(70, "İngilizce konuşma analiz ediliyor...")
-
     segments, _info = model.transcribe(
-        str(wav_path),
+        str(chunk_wav),
         language="en",
         word_timestamps=True,
         vad_filter=True,
+        vad_parameters={"min_silence_duration_ms": 450, "speech_pad_ms": 200},
+        condition_on_previous_text=False,
+        hallucination_silence_threshold=1.5,
         beam_size=5,
+        temperature=0.0,
     )
 
-    all_words: List[Dict[str, Any]] = []
+    chunk_words: List[Dict[str, Any]] = []
     for seg in segments:
         if getattr(seg, "words", None):
             for w in seg.words:
                 cleaned = _clean_word(w.word)
                 if not cleaned:
                     continue
-                all_words.append(
+                w_start = offset_sec + float(w.start)
+                w_end = offset_sec + float(w.end)
+                midpoint = (w_start + w_end) / 2.0
+                if midpoint < keep_from or midpoint >= keep_until:
+                    continue
+                chunk_words.append(
                     {
                         "word": cleaned,
-                        "start": round(float(w.start), 3),
-                        "end": round(float(w.end), 3),
+                        "start": round(max(0.0, w_start), 3),
+                        "end": round(max(w_start, w_end), 3),
                         "probability": round(float(getattr(w, "probability", 1.0)), 3),
                     }
                 )
@@ -119,20 +145,110 @@ def transcribe_to_paragraphs(
             dur = max(0.1, float(seg.end) - float(seg.start))
             step = dur / max(1, len(tokens))
             for i, tok in enumerate(tokens):
-                all_words.append(
+                w_start = offset_sec + float(seg.start) + i * step
+                w_end = offset_sec + float(seg.start) + (i + 1) * step
+                midpoint = (w_start + w_end) / 2.0
+                if midpoint < keep_from or midpoint >= keep_until:
+                    continue
+                chunk_words.append(
                     {
                         "word": tok,
-                        "start": round(float(seg.start) + i * step, 3),
-                        "end": round(float(seg.start) + (i + 1) * step, 3),
+                        "start": round(max(0.0, w_start), 3),
+                        "end": round(max(w_start, w_end), 3),
                         "probability": 1.0,
                     }
                 )
+    return chunk_words
+
+
+def transcribe_to_paragraphs(
+    wav_path: Path,
+    silence_threshold: float = 1.2,
+    chunk_sec: float = 90.0,
+    overlap_sec: float = 2.0,
+    progress_cb: Optional[Callable[[int, str], None]] = None,
+) -> List[Dict[str, Any]]:
+    if progress_cb:
+        progress_cb(52, "Whisper modeli (small.en) yükleniyor...")
+
+    model = get_whisper_model()
+
+    all_words: List[Dict[str, Any]] = []
+    temp_chunks: List[Path] = []
+
+    try:
+        with wave.open(str(wav_path), "rb") as src_wav:
+            sample_rate = src_wav.getframerate()
+            total_frames = src_wav.getnframes()
+            total_sec = total_frames / float(sample_rate) if sample_rate else 0.0
+
+            if total_sec <= 0.0:
+                return []
+
+            if total_sec <= chunk_sec + overlap_sec:
+                if progress_cb:
+                    progress_cb(65, "İngilizce konuşma analiz ediliyor...")
+                all_words = _transcribe_single_chunk(
+                    model,
+                    wav_path,
+                    offset_sec=0.0,
+                    keep_from=-1.0,
+                    keep_until=total_sec + 10.0,
+                )
+            else:
+                num_chunks = max(1, math.ceil(total_sec / chunk_sec))
+                for idx in range(num_chunks):
+                    core_start = idx * chunk_sec
+                    core_end = min(total_sec, (idx + 1) * chunk_sec)
+                    win_start = max(0.0, core_start - (overlap_sec if idx > 0 else 0.0))
+                    win_end = min(total_sec, core_end + (overlap_sec if idx < num_chunks - 1 else 0.0))
+
+                    start_frame = int(round(win_start * sample_rate))
+                    end_frame = min(total_frames, int(round(win_end * sample_rate)))
+                    offset_sec = start_frame / float(sample_rate)
+
+                    keep_from = -1.0 if idx == 0 else core_start
+                    keep_until = (total_sec + 10.0) if idx == num_chunks - 1 else core_end
+
+                    chunk_path = wav_path.with_name(f"{wav_path.stem}_chunk_{idx}.wav")
+                    temp_chunks.append(chunk_path)
+                    _slice_wav_chunk(src_wav, start_frame, end_frame, chunk_path)
+
+                    pct = 55 + int(((idx) / num_chunks) * 37)
+                    if progress_cb:
+                        progress_cb(pct, f"Bölüm {idx + 1}/{num_chunks} analiz ediliyor...")
+
+                    chunk_words = _transcribe_single_chunk(
+                        model,
+                        chunk_path,
+                        offset_sec=offset_sec,
+                        keep_from=keep_from,
+                        keep_until=keep_until,
+                    )
+                    all_words.extend(chunk_words)
+    finally:
+        for p in temp_chunks:
+            if p.exists():
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
 
     if progress_cb:
-        progress_cb(90, "Paragraflar ve zaman damgaları oluşturuluyor...")
+        progress_cb(93, "Paragraflar ve zaman damgaları oluşturuluyor...")
 
     if not all_words:
         return []
+
+    # Sort and enforce monotonic timestamps
+    all_words.sort(key=lambda w: (w["start"], w["end"]))
+    for i in range(1, len(all_words)):
+        if all_words[i]["start"] < all_words[i - 1]["end"]:
+            mid = round((all_words[i]["start"] + all_words[i - 1]["end"]) / 2.0, 3)
+            all_words[i - 1]["end"] = max(all_words[i - 1]["start"], mid)
+            all_words[i]["start"] = mid
+            if all_words[i]["end"] < all_words[i]["start"]:
+                all_words[i]["end"] = all_words[i]["start"]
 
     sentences: List[Dict[str, Any]] = []
     cur_words: List[Dict[str, Any]] = []

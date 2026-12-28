@@ -1,7 +1,8 @@
-import React, { useState } from 'react'
-import { Download, Pencil, Check, X, Trash2, Search, BookOpen } from 'lucide-react'
-import { Paragraph, Project, Sentence } from '../types'
+import React, { useEffect, useRef, useState } from 'react'
+import { Download, Pencil, Check, X, Trash2, Search, BookOpen, RefreshCw, Loader2 } from 'lucide-react'
+import { JobStatus, Paragraph, Project, Sentence } from '../types'
 import { exportToSRT, exportToVTT, formatTimeShort } from '../lib/subtitleExport'
+import { fetchProject, pollJob, retranscribeProject } from '../lib/api'
 
 interface EditNotesPanelProps {
   project: Project
@@ -9,6 +10,7 @@ interface EditNotesPanelProps {
   onSaveVocabNote: (key: string, note: string) => void
   onDeleteVocabNote: (key: string) => void
   onSeekSentence: (sentence: Sentence) => void
+  onProjectRefreshed?: (project: Project) => void
 }
 
 export const EditNotesPanel: React.FC<EditNotesPanelProps> = ({
@@ -17,12 +19,57 @@ export const EditNotesPanel: React.FC<EditNotesPanelProps> = ({
   onSaveVocabNote,
   onDeleteVocabNote,
   onSeekSentence,
+  onProjectRefreshed,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [newWord, setNewWord] = useState('')
   const [newMeaning, setNewMeaning] = useState('')
+  const [retransJob, setRetransJob] = useState<JobStatus | null>(null)
+  const [retransError, setRetransError] = useState<string | null>(null)
+  const pollRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (pollRef.current !== null) window.clearInterval(pollRef.current)
+    }
+  }, [])
+
+  const handleRetranscribe = async () => {
+    if (!project.media_url) return
+    setRetransError(null)
+    try {
+      const initial = await retranscribeProject(project.id)
+      setRetransJob(initial)
+      if (pollRef.current !== null) window.clearInterval(pollRef.current)
+      pollRef.current = window.setInterval(async () => {
+        try {
+          const st = await pollJob(initial.job_id)
+          setRetransJob(st)
+          if (st.status === 'completed') {
+            if (pollRef.current !== null) window.clearInterval(pollRef.current)
+            pollRef.current = null
+            const updated = await fetchProject(project.id)
+            onProjectRefreshed?.(updated)
+          } else if (st.status === 'error') {
+            if (pollRef.current !== null) window.clearInterval(pollRef.current)
+            pollRef.current = null
+            setRetransError(st.error || st.message)
+          }
+        } catch (err) {
+          if (pollRef.current !== null) window.clearInterval(pollRef.current)
+          pollRef.current = null
+          setRetransError(err instanceof Error ? err.message : 'Durum alınamadı.')
+        }
+      }, 1000)
+    } catch (err) {
+      setRetransError(err instanceof Error ? err.message : 'İşlem başlatılamadı.')
+    }
+  }
+
+  const isRetranscribing =
+    retransJob !== null && retransJob.status !== 'completed' && retransJob.status !== 'error'
 
   const sentences = project.paragraphs.flatMap((p) => p.sentences)
   const vocabEntries = Object.entries(project.vocab_notes).filter(([k, v]) => {
@@ -80,7 +127,22 @@ export const EditNotesPanel: React.FC<EditNotesPanelProps> = ({
             Düzenlenmiş transkripti .SRT veya .VTT formatında indir
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {project.media_url && (
+            <button
+              onClick={handleRetranscribe}
+              disabled={isRetranscribing}
+              title="Videoyu 90 sn'lik parçalara bölerek PTS senkronlu ve small.en modeliyle yeniden çıkar"
+              className="flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/15 px-3 py-1.5 text-xs font-medium text-indigo-300 transition-colors hover:bg-indigo-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isRetranscribing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              Yeniden Çıkar
+            </button>
+          )}
           <button
             onClick={() => exportToSRT(project)}
             className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-indigo-500/40 hover:text-indigo-300"
@@ -96,6 +158,33 @@ export const EditNotesPanel: React.FC<EditNotesPanelProps> = ({
             .VTT
           </button>
         </div>
+        {(retransJob || retransError) && (
+          <div className="w-full pt-2">
+            {retransJob && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                  <span>{retransJob.message}</span>
+                  <span className="font-mono tabular-nums text-zinc-400">{retransJob.progress}%</span>
+                </div>
+                <div className="h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      retransJob.status === 'error'
+                        ? 'bg-rose-500'
+                        : retransJob.status === 'completed'
+                        ? 'bg-emerald-500'
+                        : 'bg-indigo-500'
+                    }`}
+                    style={{ width: `${Math.max(4, retransJob.progress)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            {retransError && (
+              <p className="mt-1 text-[11px] text-rose-400">{retransError}</p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Vocabulary Notes Section */}

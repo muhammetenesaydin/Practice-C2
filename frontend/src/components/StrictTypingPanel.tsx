@@ -22,6 +22,7 @@ interface StrictTypingPanelProps {
   skipPunctuation: boolean
   onToggleSkipPunctuation: () => void
   onSelectSentence: (sentence: Sentence) => void
+  onAdvanceSentence?: (sentence: Sentence) => void
   onReplaySentence: (sentence: Sentence) => void
   onCompleteSentence: (sentenceId: string, stat: TypingStat) => void
 }
@@ -43,6 +44,7 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
   skipPunctuation,
   onToggleSkipPunctuation,
   onSelectSentence,
+  onAdvanceSentence,
   onReplaySentence,
   onCompleteSentence,
 }) => {
@@ -137,14 +139,15 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
             window.clearTimeout(autoAdvanceTimerRef.current)
           }
           autoAdvanceTimerRef.current = window.setTimeout(() => {
-            onSelectSentence(sentences[activeIdx + 1])
+            const advance = onAdvanceSentence || onSelectSentence
+            advance(sentences[activeIdx + 1])
           }, 350)
         } else {
           setCompletedStat(stat)
         }
       }
     },
-    [activeIdx, activeSentence, onCompleteSentence, onSelectSentence, sentences, startedAt, targetText]
+    [activeIdx, activeSentence, onAdvanceSentence, onCompleteSentence, onSelectSentence, sentences, startedAt, targetText]
   )
 
   const triggerError = useCallback(() => {

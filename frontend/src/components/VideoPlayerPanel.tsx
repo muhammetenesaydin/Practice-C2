@@ -3,7 +3,8 @@ import {
   Play,
   Pause,
   RotateCcw,
-  RotateCw,
+  SkipBack,
+  SkipForward,
   Repeat,
   Keyboard,
   Sparkles,
@@ -22,8 +23,14 @@ interface VideoPlayerPanelProps {
   loopSentence: boolean
   activeSentence: Sentence | null
   hideSubtitles?: boolean
+  hasPrevSentence: boolean
+  hasNextSentence: boolean
   onTogglePlay: () => void
   onSeek: (time: number) => void
+  onSeekRelative: (delta: number) => void
+  onPrevSentence: () => void
+  onNextSentence: () => void
+  onRestartSentence: () => void
   onSetPlaybackRate: (rate: number) => void
   onToggleLoop: () => void
   onStartTypingActive: () => void
@@ -44,8 +51,14 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
   loopSentence,
   activeSentence,
   hideSubtitles = false,
+  hasPrevSentence,
+  hasNextSentence,
   onTogglePlay,
   onSeek,
+  onSeekRelative,
+  onPrevSentence,
+  onNextSentence,
+  onRestartSentence,
   onSetPlaybackRate,
   onToggleLoop,
   onStartTypingActive,
@@ -143,7 +156,22 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
 
         {/* Transport Controls */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              onClick={onPrevSentence}
+              disabled={!hasPrevSentence}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition-colors hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-35"
+              title="Önceki Cümle"
+            >
+              <SkipBack className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => onSeekRelative(-5)}
+              className="flex h-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 font-mono text-[10px] font-medium text-zinc-300 transition-colors hover:bg-white/[0.08]"
+              title="5 sn geri (cümleyi değiştirmez)"
+            >
+              -5s
+            </button>
             <button
               onClick={onTogglePlay}
               className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500 text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-400 active:scale-95"
@@ -152,18 +180,27 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
               {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
             </button>
             <button
-              onClick={() => onSeek(Math.max(0, currentTime - 5))}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition-colors hover:bg-white/[0.08]"
-              title="5 sn geri"
+              onClick={() => onSeekRelative(5)}
+              className="flex h-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 font-mono text-[10px] font-medium text-zinc-300 transition-colors hover:bg-white/[0.08]"
+              title="5 sn ileri (cümleyi değiştirmez)"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              +5s
             </button>
             <button
-              onClick={() => onSeek(Math.min(duration, currentTime + 5))}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition-colors hover:bg-white/[0.08]"
-              title="5 sn ileri"
+              onClick={onNextSentence}
+              disabled={!hasNextSentence}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition-colors hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-35"
+              title="Sonraki Cümle"
             >
-              <RotateCw className="h-3.5 w-3.5" />
+              <SkipForward className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={onRestartSentence}
+              disabled={!activeSentence}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-500/25 bg-indigo-500/10 text-indigo-300 transition-colors hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-35"
+              title="Cümleyi Yeniden Başlat"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
             </button>
 
             <span className="ml-2 font-mono text-xs tabular-nums text-zinc-400">

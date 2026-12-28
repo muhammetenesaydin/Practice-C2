@@ -12,12 +12,22 @@ import { VideoPlayerPanel } from './components/VideoPlayerPanel'
 import { SyncTranscript } from './components/SyncTranscript'
 import { StrictTypingPanel } from './components/StrictTypingPanel'
 import { EditNotesPanel } from './components/EditNotesPanel'
+import { IeltsStudio } from './components/ielts/IeltsStudio'
 
 const TABS: { id: ActiveTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'sync', label: 'Senkron Paragraf', icon: AlignLeft },
   { id: 'typing', label: 'Yazma Pratiği', icon: Keyboard },
   { id: 'edit', label: 'Düzenle & Notlar', icon: Pencil },
 ]
+
+function findSentenceAtTime(sentences: Sentence[], time: number): Sentence | null {
+  if (sentences.length === 0) return null
+  const exact = sentences.find((s) => time >= s.start - 0.1 && time <= s.end + 0.15)
+  if (exact) return exact
+  // If in a silence gap between sentences, snap to the upcoming sentence
+  const upcoming = sentences.find((s) => s.end >= time)
+  return upcoming || sentences[sentences.length - 1]
+}
 
 export default function App() {
   const initialPrefs = useMemo(() => loadPreferences(), [])
@@ -27,6 +37,7 @@ export default function App() {
   )
   const [backendOnline, setBackendOnline] = useState(false)
   const [activeTab, setActiveTab] = useState<ActiveTab>('sync')
+  const [workspace, setWorkspace] = useState<'video' | 'ielts'>('video')
   const [importOpen, setImportOpen] = useState(false)
 
   // Preferences
@@ -69,6 +80,18 @@ export default function App() {
     }
     return spokenSentence || allSentences[0] || null
   }, [allSentences, selectedSentenceId, spokenSentence])
+
+  // Keep selected sentence synced with video playback unless loop is locked or user is typing
+  useEffect(() => {
+    if (
+      activeTab !== 'typing' &&
+      !loopSentence &&
+      spokenSentence &&
+      spokenSentence.id !== selectedSentenceId
+    ) {
+      setSelectedSentenceId(spokenSentence.id)
+    }
+  }, [activeTab, loopSentence, selectedSentenceId, spokenSentence])
 
   // Sync mute state
   useEffect(() => {
@@ -138,8 +161,14 @@ export default function App() {
     const interval = window.setInterval(() => {
       setCurrentTime((prev) => {
         const next = prev + 0.1 * playbackRate
-        if (loopSentence && activeSentence && next >= activeSentence.end) {
-          return activeSentence.start
+        if (activeSentence && next >= activeSentence.end) {
+          if (loopSentence) {
+            return activeSentence.start
+          }
+          if (activeTab === 'typing') {
+            setIsPlaying(false)
+            return activeSentence.end
+          }
         }
         if (next >= duration) {
           setIsPlaying(false)
@@ -149,21 +178,32 @@ export default function App() {
       })
     }, 100)
     return () => window.clearInterval(interval)
-  }, [activeProject.media_url, activeSentence, duration, isPlaying, loopSentence, playbackRate])
+  }, [activeProject.media_url, activeSentence, activeTab, duration, isPlaying, loopSentence, playbackRate])
 
-  // Loop enforcement for real HTML5 video
+  // Loop & typing-gate enforcement for real HTML5 video
   const handleTimeUpdate = useCallback(
     (time: number) => {
-      if (loopSentence && activeSentence && time >= activeSentence.end) {
-        if (videoRef.current) {
-          videoRef.current.currentTime = activeSentence.start
+      if (activeSentence && time >= activeSentence.end) {
+        if (loopSentence) {
+          if (videoRef.current) {
+            videoRef.current.currentTime = activeSentence.start
+          }
+          setCurrentTime(activeSentence.start)
+          return
         }
-        setCurrentTime(activeSentence.start)
-        return
+        if (activeTab === 'typing') {
+          if (videoRef.current && !videoRef.current.paused) {
+            videoRef.current.pause()
+            videoRef.current.currentTime = activeSentence.end
+          }
+          setIsPlaying(false)
+          setCurrentTime(activeSentence.end)
+          return
+        }
       }
       setCurrentTime(time)
     },
-    [activeSentence, loopSentence]
+    [activeSentence, activeTab, loopSentence]
   )
 
   const handleTogglePlay = useCallback(() => {
@@ -181,20 +221,37 @@ export default function App() {
   }, [activeProject.media_url])
 
   const handleSeek = useCallback(
-    (time: number) => {
+    (time: number, syncSentence = true) => {
       const clamped = Math.max(0, Math.min(duration || time, time))
       setCurrentTime(clamped)
       if (activeProject.media_url && videoRef.current) {
         videoRef.current.currentTime = clamped
       }
+      if (syncSentence) {
+        const matched = findSentenceAtTime(allSentences, clamped)
+        if (matched) {
+          setSelectedSentenceId(matched.id)
+        }
+      }
     },
-    [activeProject.media_url, duration]
+    [activeProject.media_url, allSentences, duration]
   )
+
+  const handleSeekRelative = useCallback(
+    (delta: number) => {
+      handleSeek(currentTime + delta, false)
+    },
+    [currentTime, handleSeek]
+  )
+
+  const activeSentenceIdx = activeSentence
+    ? allSentences.findIndex((s) => s.id === activeSentence.id)
+    : -1
 
   const handleSeekSentence = useCallback(
     (sentence: Sentence) => {
       setSelectedSentenceId(sentence.id)
-      handleSeek(sentence.start)
+      handleSeek(sentence.start, false)
     },
     [handleSeek]
   )
@@ -202,7 +259,7 @@ export default function App() {
   const handleReplaySentence = useCallback(
     (sentence: Sentence) => {
       setSelectedSentenceId(sentence.id)
-      handleSeek(sentence.start)
+      handleSeek(sentence.start, false)
       if (activeProject.media_url && videoRef.current) {
         videoRef.current.play().catch(() => {})
         setIsPlaying(true)
@@ -212,6 +269,24 @@ export default function App() {
     },
     [activeProject.media_url, handleSeek]
   )
+
+  const handlePrevSentence = useCallback(() => {
+    if (activeSentenceIdx > 0) {
+      handleSeekSentence(allSentences[activeSentenceIdx - 1])
+    }
+  }, [activeSentenceIdx, allSentences, handleSeekSentence])
+
+  const handleNextSentence = useCallback(() => {
+    if (activeSentenceIdx >= 0 && activeSentenceIdx < allSentences.length - 1) {
+      handleSeekSentence(allSentences[activeSentenceIdx + 1])
+    }
+  }, [activeSentenceIdx, allSentences, handleSeekSentence])
+
+  const handleRestartSentence = useCallback(() => {
+    if (activeSentence) {
+      handleReplaySentence(activeSentence)
+    }
+  }, [activeSentence, handleReplaySentence])
 
   const persistProjectChange = useCallback(
     (updated: Project) => {
@@ -317,6 +392,8 @@ export default function App() {
   return (
     <div className="ambient-glow flex h-screen flex-col overflow-hidden bg-[#09090B] text-[#F4F4F5]">
       <TopBar
+        workspace={workspace}
+        onChangeWorkspace={setWorkspace}
         projects={projects}
         activeProject={activeProject}
         muted={muted}
@@ -328,6 +405,11 @@ export default function App() {
         onToggleMute={() => setMuted((m) => !m)}
       />
 
+      {workspace === 'ielts' ? (
+        <main className="flex-1 overflow-hidden">
+          <IeltsStudio />
+        </main>
+      ) : (
       <main className="grid flex-1 overflow-hidden lg:grid-cols-[42%_58%]">
         {/* Left Panel: Video Player & Controls */}
         <VideoPlayerPanel
@@ -340,8 +422,14 @@ export default function App() {
           loopSentence={loopSentence}
           activeSentence={activeSentence}
           hideSubtitles={activeTab === 'typing'}
+          hasPrevSentence={activeSentenceIdx > 0}
+          hasNextSentence={activeSentenceIdx >= 0 && activeSentenceIdx < allSentences.length - 1}
           onTogglePlay={handleTogglePlay}
           onSeek={handleSeek}
+          onSeekRelative={handleSeekRelative}
+          onPrevSentence={handlePrevSentence}
+          onNextSentence={handleNextSentence}
+          onRestartSentence={handleRestartSentence}
           onSetPlaybackRate={setPlaybackRate}
           onToggleLoop={() => setLoopSentence((v) => !v)}
           onStartTypingActive={() => setActiveTab('typing')}
@@ -408,6 +496,7 @@ export default function App() {
                 skipPunctuation={skipPunctuation}
                 onToggleSkipPunctuation={() => setSkipPunctuation((v) => !v)}
                 onSelectSentence={handleSeekSentence}
+                onAdvanceSentence={handleReplaySentence}
                 onReplaySentence={handleReplaySentence}
                 onCompleteSentence={handleCompleteSentence}
               />
@@ -420,11 +509,19 @@ export default function App() {
                 onSaveVocabNote={handleSaveVocabNote}
                 onDeleteVocabNote={handleDeleteVocabNote}
                 onSeekSentence={handleSeekSentence}
+                onProjectRefreshed={(updated) => {
+                  setProjects((prev) => {
+                    const nextList = prev.map((p) => (p.id === updated.id ? updated : p))
+                    saveLocalProjects(nextList)
+                    return nextList
+                  })
+                }}
               />
             )}
           </div>
         </section>
       </main>
+      )}
 
       <ImportModal
         open={importOpen}

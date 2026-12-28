@@ -6,6 +6,7 @@ from typing import Dict, List
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 import database
@@ -223,6 +224,69 @@ def delete_project(project_id: str):
     return {"deleted": True, "id": project_id}
 
 
+def _retranscribe_project_job(
+    job_id: str,
+    project_id: str,
+    video_path: Path,
+) -> None:
+    wav_path = TMP_DIR / f"{project_id}_re.wav"
+    try:
+        _set_job(job_id, status="extracting", progress=25, message="Ses kanalı PTS senkronu ile çıkarılıyor...")
+        extract_audio(video_path, wav_path)
+
+        def on_progress(pct: int, msg: str) -> None:
+            _set_job(job_id, status="transcribing", progress=pct, message=msg)
+
+        paragraphs = transcribe_to_paragraphs(wav_path, silence_threshold=1.2, progress_cb=on_progress)
+        database.update_project(project_id=project_id, paragraphs=paragraphs)
+
+        _set_job(
+            job_id,
+            status="completed",
+            progress=100,
+            message="Transkript yüksek hassasiyetle güncellendi!",
+            project_id=project_id,
+        )
+    except Exception as exc:
+        _set_job(
+            job_id,
+            status="error",
+            progress=0,
+            message="Yeniden transkripsiyon sırasında hata oluştu.",
+            error=str(exc),
+        )
+    finally:
+        if wav_path.exists():
+            try:
+                wav_path.unlink()
+            except OSError:
+                pass
+
+
+@app.post("/api/projects/{project_id}/retranscribe", response_model=JobStatus)
+def retranscribe_project(project_id: str):
+    proj = database.get_project(project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Proje bulunamadı.")
+    media_filename = proj.get("media_filename")
+    if not media_filename:
+        raise HTTPException(status_code=400, detail="Bu projede yeniden işlenecek medya dosyası yok.")
+    video_path = MEDIA_DIR / media_filename
+    if not video_path.exists():
+        raise HTTPException(status_code=404, detail="Medya dosyası diskte bulunamadı.")
+
+    job_id = uuid.uuid4().hex[:12]
+    _set_job(job_id, status="pending", progress=10, message="Parçalı yeniden transkripsiyon başlatılıyor...")
+
+    t = threading.Thread(
+        target=_retranscribe_project_job,
+        args=(job_id, project_id, video_path),
+        daemon=True,
+    )
+    t.start()
+    return JOBS[job_id]
+
+
 @app.get("/api/jobs/{job_id}", response_model=JobStatus)
 def get_job(job_id: str):
     with JOBS_LOCK:
@@ -230,3 +294,20 @@ def get_job(job_id: str):
     if not job:
         raise HTTPException(status_code=404, detail="İş bulunamadı.")
     return job
+
+
+# Serve built React SPA in production (single-container deployment)
+FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
+if FRONTEND_DIST.exists():
+    assets_dir = FRONTEND_DIST / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}")
+    def serve_spa(full_path: str):
+        if full_path.startswith("api/") or full_path.startswith("media/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = FRONTEND_DIST / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(str(candidate))
+        return FileResponse(str(FRONTEND_DIST / "index.html"))

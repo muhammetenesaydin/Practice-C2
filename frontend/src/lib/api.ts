@@ -72,6 +72,17 @@ export async function updateProjectApi(
   return res.json()
 }
 
+export async function retranscribeProject(id: string): Promise<JobStatus> {
+  const res = await fetch(`/api/projects/${id}/retranscribe`, {
+    method: 'POST',
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Yeniden transkripsiyon başlatılamadı.' }))
+    throw new Error(err.detail || 'Yeniden transkripsiyon başlatılamadı.')
+  }
+  return res.json()
+}
+
 export async function deleteProjectApi(id: string): Promise<void> {
   const res = await fetch(`/api/projects/${id}`, { method: 'DELETE' })
   if (!res.ok) throw new Error('Proje silinemedi.')
