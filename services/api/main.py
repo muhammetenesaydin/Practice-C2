@@ -1,6 +1,8 @@
 import os
 import shutil
 import threading
+import time
+import traceback
 import uuid
 from pathlib import Path
 from typing import Dict, List
@@ -22,6 +24,10 @@ TMP_DIR.mkdir(parents=True, exist_ok=True)
 database.init_db()
 
 
+def _log(msg: str) -> None:
+    print(f"[cadence-api] {msg}", flush=True)
+
+
 def _normalize_worker_url(raw: str) -> str:
     url = raw.strip().rstrip("/")
     if not url:
@@ -33,9 +39,12 @@ def _normalize_worker_url(raw: str) -> str:
 
 WORKER_URL = _normalize_worker_url(os.getenv("WORKER_URL", "http://127.0.0.1:8001"))
 WORKER_SECRET = os.getenv("WORKER_SECRET", "").strip()
-WORKER_TIMEOUT = float(os.getenv("WORKER_TIMEOUT", "600"))
+WORKER_TIMEOUT = float(os.getenv("WORKER_TIMEOUT", "120"))
+POLL_MAX_SECONDS = float(os.getenv("WORKER_POLL_MAX_SECONDS", "900"))
 
-app = FastAPI(title="Cadence Core API", version="2.0.0")
+_log(f"Starting cadence-api with WORKER_URL={WORKER_URL}")
+
+app = FastAPI(title="Cadence Core API", version="2.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -69,6 +78,40 @@ def _set_job(job_id: str, **kwargs) -> None:
         JOBS[job_id].update(kwargs)
 
 
+def _poll_worker_job(
+    client: httpx.Client,
+    worker_job_id: str,
+    api_job_id: str,
+) -> Dict:
+    deadline = time.monotonic() + POLL_MAX_SECONDS
+    while time.monotonic() < deadline:
+        resp = client.get(
+            f"{WORKER_URL}/worker/jobs/{worker_job_id}",
+            headers=_worker_headers(),
+            timeout=30.0,
+        )
+        if resp.status_code != 200:
+            raise RuntimeError(
+                f"Worker job durumu alınamadı ({resp.status_code}): {resp.text[:300]}"
+            )
+        st = resp.json()
+        status = st.get("status", "transcribing")
+        if status == "completed":
+            return st.get("result") or {}
+        if status == "error":
+            raise RuntimeError(st.get("error") or st.get("message") or "Worker hatası.")
+
+        _set_job(
+            api_job_id,
+            status=status,
+            progress=int(st.get("progress") or 30),
+            message=st.get("message") or "İşleniyor...",
+        )
+        time.sleep(2.0)
+
+    raise TimeoutError("Worker işlemi zaman aşımına uğradı.")
+
+
 def _dispatch_upload_job(
     job_id: str,
     project_id: str,
@@ -77,11 +120,12 @@ def _dispatch_upload_job(
     language: str,
 ) -> None:
     try:
+        _log(f"job={job_id} uploading {video_path.name} to {WORKER_URL}/worker/transcribe")
         _set_job(
             job_id,
             status="transcribing",
-            progress=35,
-            message="Medya işçisi (worker) transkripsiyon yapıyor...",
+            progress=15,
+            message="Video worker servisine gönderiliyor...",
         )
         with httpx.Client(timeout=WORKER_TIMEOUT) as client:
             with video_path.open("rb") as f:
@@ -91,9 +135,10 @@ def _dispatch_upload_job(
                     files={"file": (video_path.name, f, "application/octet-stream")},
                     data={"language": language},
                 )
-        if resp.status_code != 200:
-            raise RuntimeError(f"Worker hatası ({resp.status_code}): {resp.text[:300]}")
-        data = resp.json()
+            if resp.status_code != 200:
+                raise RuntimeError(f"Worker hatası ({resp.status_code}): {resp.text[:300]}")
+            worker_job_id = resp.json()["worker_job_id"]
+            data = _poll_worker_job(client, worker_job_id, job_id)
 
         database.create_project(
             project_id=project_id,
@@ -104,7 +149,7 @@ def _dispatch_upload_job(
             duration=float(data.get("duration") or 0.0),
             paragraphs=data.get("paragraphs") or [],
         )
-
+        _log(f"job={job_id} completed project={project_id}")
         _set_job(
             job_id,
             status="completed",
@@ -113,6 +158,8 @@ def _dispatch_upload_job(
             project_id=project_id,
         )
     except Exception as exc:
+        _log(f"job={job_id} upload ERROR: {exc}")
+        traceback.print_exc()
         _set_job(
             job_id,
             status="error",
@@ -129,11 +176,12 @@ def _dispatch_youtube_job(
     language: str,
 ) -> None:
     try:
+        _log(f"job={job_id} dispatching YouTube URL to {WORKER_URL}/worker/youtube")
         _set_job(
             job_id,
             status="downloading",
-            progress=20,
-            message="Worker YouTube videosunu indirip işliyor...",
+            progress=10,
+            message="YouTube görevi worker'a iletiliyor...",
         )
         with httpx.Client(timeout=WORKER_TIMEOUT) as client:
             resp = client.post(
@@ -143,7 +191,8 @@ def _dispatch_youtube_job(
             )
             if resp.status_code != 200:
                 raise RuntimeError(f"Worker hatası ({resp.status_code}): {resp.text[:300]}")
-            data = resp.json()
+            worker_job_id = resp.json()["worker_job_id"]
+            data = _poll_worker_job(client, worker_job_id, job_id)
 
             media_file = data["media_file"]
             media_ext = data.get("media_ext", ".mp4")
@@ -152,13 +201,14 @@ def _dispatch_youtube_job(
             _set_job(
                 job_id,
                 status="extracting",
-                progress=82,
+                progress=94,
                 message="Video API depolamasına aktarılıyor...",
             )
             with client.stream(
                 "GET",
                 f"{WORKER_URL}/worker/media/{media_file}",
                 headers=_worker_headers(),
+                timeout=WORKER_TIMEOUT,
             ) as stream_resp:
                 stream_resp.raise_for_status()
                 with local_path.open("wb") as out:
@@ -174,7 +224,7 @@ def _dispatch_youtube_job(
             duration=float(data.get("duration") or 0.0),
             paragraphs=data.get("paragraphs") or [],
         )
-
+        _log(f"job={job_id} YouTube completed project={project_id}")
         _set_job(
             job_id,
             status="completed",
@@ -183,6 +233,8 @@ def _dispatch_youtube_job(
             project_id=project_id,
         )
     except Exception as exc:
+        _log(f"job={job_id} YouTube ERROR: {exc}")
+        traceback.print_exc()
         _set_job(
             job_id,
             status="error",
@@ -199,11 +251,12 @@ def _dispatch_retranscribe_job(
     language: str,
 ) -> None:
     try:
+        _log(f"job={job_id} retranscribing project={project_id} via {WORKER_URL}")
         _set_job(
             job_id,
             status="transcribing",
-            progress=35,
-            message="Worker parçalı yeniden transkripsiyon yapıyor...",
+            progress=15,
+            message="Video yeniden işlenmek üzere worker'a gönderiliyor...",
         )
         with httpx.Client(timeout=WORKER_TIMEOUT) as client:
             with video_path.open("rb") as f:
@@ -213,14 +266,16 @@ def _dispatch_retranscribe_job(
                     files={"file": (video_path.name, f, "application/octet-stream")},
                     data={"language": language},
                 )
-        if resp.status_code != 200:
-            raise RuntimeError(f"Worker hatası ({resp.status_code}): {resp.text[:300]}")
-        data = resp.json()
+            if resp.status_code != 200:
+                raise RuntimeError(f"Worker hatası ({resp.status_code}): {resp.text[:300]}")
+            worker_job_id = resp.json()["worker_job_id"]
+            data = _poll_worker_job(client, worker_job_id, job_id)
 
         database.update_project(
             project_id=project_id,
             paragraphs=data.get("paragraphs") or [],
         )
+        _log(f"job={job_id} retranscribe completed project={project_id}")
         _set_job(
             job_id,
             status="completed",
@@ -229,6 +284,8 @@ def _dispatch_retranscribe_job(
             project_id=project_id,
         )
     except Exception as exc:
+        _log(f"job={job_id} retranscribe ERROR: {exc}")
+        traceback.print_exc()
         _set_job(
             job_id,
             status="error",

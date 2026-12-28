@@ -122,15 +122,19 @@ export default function App() {
     setSelectedSentenceId(activeProject.paragraphs[0]?.sentences[0]?.id || null)
   }, [activeProject.id])
 
-  // Initial load from FastAPI backend (fallback to LocalStorage + DEMO)
+  // Initial load from FastAPI backend with cold-start retry (fallback to LocalStorage + DEMO)
   useEffect(() => {
     let mounted = true
-    ;(async () => {
+    let retryTimer: number | null = null
+    let attempts = 0
+    const maxAttempts = 5
+
+    const loadInitial = async () => {
+      attempts += 1
       const online = await checkHealth()
       if (!mounted) return
       setBackendOnline(online)
 
-      const local = loadLocalProjects()
       if (online) {
         try {
           const remote = await fetchProjects()
@@ -144,14 +148,24 @@ export default function App() {
         } catch {
           // fallback below
         }
+      } else if (attempts < maxAttempts) {
+        // Retry in case Render Free service is waking up from sleep
+        retryTimer = window.setTimeout(loadInitial, 6000)
       }
-      if (local.length > 0) {
-        const hasDemo = local.some((p) => p.id === DEMO_PROJECT.id)
-        setProjects(hasDemo ? local : [...local, DEMO_PROJECT])
+
+      if (attempts === 1) {
+        const local = loadLocalProjects()
+        if (local.length > 0) {
+          const hasDemo = local.some((p) => p.id === DEMO_PROJECT.id)
+          setProjects(hasDemo ? local : [...local, DEMO_PROJECT])
+        }
       }
-    })()
+    }
+
+    loadInitial()
     return () => {
       mounted = false
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
     }
   }, [])
 

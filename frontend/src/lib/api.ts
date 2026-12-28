@@ -11,6 +11,9 @@ function resolveApiBase(): string {
 }
 
 export const API_BASE = resolveApiBase()
+if (typeof window !== 'undefined') {
+  console.info('[Cadence] API_BASE =', API_BASE || '(relative / local proxy)')
+}
 
 export function resolveMediaUrl(url?: string | null): string | null {
   if (!url) return null
