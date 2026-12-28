@@ -61,7 +61,7 @@ def get_whisper_model():
 
     from faster_whisper import WhisperModel
 
-    model_name = os.getenv("WHISPER_MODEL", "small.en")
+    model_name = os.getenv("WHISPER_MODEL", "small")
 
     # Try CUDA float16 first, cleanly fall back to CPU int8
     try:
@@ -104,10 +104,11 @@ def _transcribe_single_chunk(
     offset_sec: float,
     keep_from: float,
     keep_until: float,
-) -> List[Dict[str, Any]]:
-    segments, _info = model.transcribe(
+    language: Optional[str] = None,
+) -> tuple[List[Dict[str, Any]], Optional[str]]:
+    segments, info = model.transcribe(
         str(chunk_wav),
-        language="en",
+        language=language,
         word_timestamps=True,
         vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 450, "speech_pad_ms": 200},
@@ -116,6 +117,7 @@ def _transcribe_single_chunk(
         beam_size=5,
         temperature=0.0,
     )
+    detected_lang = getattr(info, "language", language)
 
     chunk_words: List[Dict[str, Any]] = []
     for seg in segments:
@@ -158,7 +160,7 @@ def _transcribe_single_chunk(
                         "probability": 1.0,
                     }
                 )
-    return chunk_words
+    return chunk_words, detected_lang
 
 
 def transcribe_to_paragraphs(
@@ -166,10 +168,13 @@ def transcribe_to_paragraphs(
     silence_threshold: float = 1.2,
     chunk_sec: float = 90.0,
     overlap_sec: float = 2.0,
+    language: Optional[str] = None,
     progress_cb: Optional[Callable[[int, str], None]] = None,
 ) -> List[Dict[str, Any]]:
+    active_lang = None if not language or language == "auto" else language
+    model_label = os.getenv("WHISPER_MODEL", "small")
     if progress_cb:
-        progress_cb(52, "Whisper modeli (small.en) yükleniyor...")
+        progress_cb(52, f"Whisper modeli ({model_label}) yükleniyor...")
 
     model = get_whisper_model()
 
@@ -187,13 +192,14 @@ def transcribe_to_paragraphs(
 
             if total_sec <= chunk_sec + overlap_sec:
                 if progress_cb:
-                    progress_cb(65, "İngilizce konuşma analiz ediliyor...")
-                all_words = _transcribe_single_chunk(
+                    progress_cb(65, "Konuşma analiz ediliyor...")
+                all_words, _ = _transcribe_single_chunk(
                     model,
                     wav_path,
                     offset_sec=0.0,
                     keep_from=-1.0,
                     keep_until=total_sec + 10.0,
+                    language=active_lang,
                 )
             else:
                 num_chunks = max(1, math.ceil(total_sec / chunk_sec))
@@ -218,13 +224,16 @@ def transcribe_to_paragraphs(
                     if progress_cb:
                         progress_cb(pct, f"Bölüm {idx + 1}/{num_chunks} analiz ediliyor...")
 
-                    chunk_words = _transcribe_single_chunk(
+                    chunk_words, detected_lang = _transcribe_single_chunk(
                         model,
                         chunk_path,
                         offset_sec=offset_sec,
                         keep_from=keep_from,
                         keep_until=keep_until,
+                        language=active_lang,
                     )
+                    if active_lang is None and detected_lang:
+                        active_lang = detected_lang
                     all_words.extend(chunk_words)
     finally:
         for p in temp_chunks:

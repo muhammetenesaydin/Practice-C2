@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 from typing import Dict, List
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -59,6 +59,7 @@ def _process_media_job(
     source_type: str,
     source_url: str | None,
     video_path: Path,
+    language: str = "auto",
 ) -> None:
     wav_path = TMP_DIR / f"{project_id}.wav"
     try:
@@ -69,7 +70,9 @@ def _process_media_job(
         def on_progress(pct: int, msg: str) -> None:
             _set_job(job_id, status="transcribing", progress=pct, message=msg)
 
-        paragraphs = transcribe_to_paragraphs(wav_path, silence_threshold=1.2, progress_cb=on_progress)
+        paragraphs = transcribe_to_paragraphs(
+            wav_path, silence_threshold=1.2, language=language, progress_cb=on_progress
+        )
 
         database.create_project(
             project_id=project_id,
@@ -104,7 +107,7 @@ def _process_media_job(
                 pass
 
 
-def _process_youtube_job(job_id: str, project_id: str, url: str) -> None:
+def _process_youtube_job(job_id: str, project_id: str, url: str, language: str = "auto") -> None:
     try:
         _set_job(job_id, status="downloading", progress=8, message="YouTube bağlantısı hazırlanıyor...")
 
@@ -112,7 +115,7 @@ def _process_youtube_job(job_id: str, project_id: str, url: str) -> None:
             _set_job(job_id, status="downloading", progress=pct, message=msg)
 
         video_path, title, _duration = download_youtube_video(url, MEDIA_DIR, project_id, progress_cb=on_dl)
-        _process_media_job(job_id, project_id, title, "youtube", url, video_path)
+        _process_media_job(job_id, project_id, title, "youtube", url, video_path, language=language)
     except Exception as exc:
         _set_job(
             job_id,
@@ -142,7 +145,7 @@ def get_project(project_id: str):
 
 
 @app.post("/api/projects/upload", response_model=JobStatus)
-async def upload_video(file: UploadFile = File(...)):
+async def upload_video(file: UploadFile = File(...), language: str = Form("auto")):
     allowed = {".mp4", ".webm", ".mov", ".mkv", ".m4a", ".mp3", ".wav"}
     suffix = Path(file.filename or "video.mp4").suffix.lower() or ".mp4"
     if suffix not in allowed:
@@ -160,7 +163,7 @@ async def upload_video(file: UploadFile = File(...)):
 
     t = threading.Thread(
         target=_process_media_job,
-        args=(job_id, project_id, title, "upload", None, dest_path),
+        args=(job_id, project_id, title, "upload", None, dest_path, language),
         daemon=True,
     )
     t.start()
@@ -180,7 +183,7 @@ def import_youtube(req: YouTubeRequest):
 
     t = threading.Thread(
         target=_process_youtube_job,
-        args=(job_id, project_id, url),
+        args=(job_id, project_id, url, req.language),
         daemon=True,
     )
     t.start()
@@ -228,6 +231,7 @@ def _retranscribe_project_job(
     job_id: str,
     project_id: str,
     video_path: Path,
+    language: str = "auto",
 ) -> None:
     wav_path = TMP_DIR / f"{project_id}_re.wav"
     try:
@@ -237,7 +241,9 @@ def _retranscribe_project_job(
         def on_progress(pct: int, msg: str) -> None:
             _set_job(job_id, status="transcribing", progress=pct, message=msg)
 
-        paragraphs = transcribe_to_paragraphs(wav_path, silence_threshold=1.2, progress_cb=on_progress)
+        paragraphs = transcribe_to_paragraphs(
+            wav_path, silence_threshold=1.2, language=language, progress_cb=on_progress
+        )
         database.update_project(project_id=project_id, paragraphs=paragraphs)
 
         _set_job(
@@ -264,7 +270,7 @@ def _retranscribe_project_job(
 
 
 @app.post("/api/projects/{project_id}/retranscribe", response_model=JobStatus)
-def retranscribe_project(project_id: str):
+def retranscribe_project(project_id: str, language: str = "auto"):
     proj = database.get_project(project_id)
     if not proj:
         raise HTTPException(status_code=404, detail="Proje bulunamadı.")
@@ -280,7 +286,7 @@ def retranscribe_project(project_id: str):
 
     t = threading.Thread(
         target=_retranscribe_project_job,
-        args=(job_id, project_id, video_path),
+        args=(job_id, project_id, video_path, language),
         daemon=True,
     )
     t.start()

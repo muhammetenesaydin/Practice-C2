@@ -34,8 +34,8 @@ function isPunctuation(ch: string): boolean {
 }
 
 function normalizeChar(ch: string): string {
-  // Always use en-US locale so Turkish 'I' <-> 'i' never breaks English matching
-  return ch.toLocaleLowerCase('en-US')
+  // Preserve English I->i and German Ä->ä, Ö->ö, Ü->ü without Turkish I/ı mismatch
+  return ch.toLocaleLowerCase('de-DE')
 }
 
 export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({

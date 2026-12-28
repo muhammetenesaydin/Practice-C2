@@ -12,6 +12,7 @@ interface ImportModalProps {
 
 export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImported }) => {
   const [mode, setMode] = useState<'upload' | 'youtube'>('upload')
+  const [language, setLanguage] = useState<'auto' | 'en' | 'de'>('auto')
   const [youtubeUrl, setYoutubeUrl] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [dragOver, setDragOver] = useState(false)
@@ -80,7 +81,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
     setError(null)
     setSubmitting(true)
     try {
-      const initialJob = await uploadVideoFile(selectedFile)
+      const initialJob = await uploadVideoFile(selectedFile, language)
       setJob(initialJob)
       startPolling(initialJob.job_id)
     } catch (err) {
@@ -95,7 +96,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
     setError(null)
     setSubmitting(true)
     try {
-      const initialJob = await importYouTubeUrl(youtubeUrl.trim())
+      const initialJob = await importYouTubeUrl(youtubeUrl.trim(), language)
       setJob(initialJob)
       startPolling(initialJob.job_id)
     } catch (err) {
@@ -178,6 +179,34 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
                   <Youtube className="h-3.5 w-3.5" />
                   YouTube Linki
                 </button>
+              </div>
+
+              {/* Language Selector */}
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-zinc-400">Video Dili</span>
+                <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#111114] p-0.5">
+                  {(
+                    [
+                      { id: 'auto', label: 'Otomatik' },
+                      { id: 'en', label: 'İngilizce' },
+                      { id: 'de', label: 'Almanca' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => setLanguage(opt.id)}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        language === opt.id
+                          ? 'bg-indigo-500/20 text-indigo-300'
+                          : 'text-zinc-500 hover:text-zinc-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

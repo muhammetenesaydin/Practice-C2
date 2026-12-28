@@ -61,5 +61,5 @@ export function exportToVTT(project: Project) {
 }
 
 export function normalizeWordKey(word: string): string {
-  return word.toLocaleLowerCase('en-US').replace(/^[^a-z0-9']+|[^a-z0-9']+$/gi, '')
+  return word.toLocaleLowerCase('de-DE').replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, '')
 }

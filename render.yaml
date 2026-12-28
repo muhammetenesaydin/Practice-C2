@@ -6,6 +6,6 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: WHISPER_MODEL
-        value: tiny.en
+        value: tiny
       - key: OMP_NUM_THREADS
         value: "1"

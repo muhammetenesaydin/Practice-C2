@@ -21,9 +21,10 @@ export async function fetchProject(id: string): Promise<Project> {
   return res.json()
 }
 
-export async function uploadVideoFile(file: File): Promise<JobStatus> {
+export async function uploadVideoFile(file: File, language = 'auto'): Promise<JobStatus> {
   const form = new FormData()
   form.append('file', file)
+  form.append('language', language)
   const res = await fetch('/api/projects/upload', {
     method: 'POST',
     body: form,
@@ -35,11 +36,11 @@ export async function uploadVideoFile(file: File): Promise<JobStatus> {
   return res.json()
 }
 
-export async function importYouTubeUrl(url: string): Promise<JobStatus> {
+export async function importYouTubeUrl(url: string, language = 'auto'): Promise<JobStatus> {
   const res = await fetch('/api/projects/youtube', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, language }),
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'YouTube bağlantısı işlenemedi.' }))
@@ -72,10 +73,11 @@ export async function updateProjectApi(
   return res.json()
 }
 
-export async function retranscribeProject(id: string): Promise<JobStatus> {
-  const res = await fetch(`/api/projects/${id}/retranscribe`, {
-    method: 'POST',
-  })
+export async function retranscribeProject(id: string, language = 'auto'): Promise<JobStatus> {
+  const res = await fetch(
+    `/api/projects/${id}/retranscribe?language=${encodeURIComponent(language)}`,
+    { method: 'POST' }
+  )
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Yeniden transkripsiyon başlatılamadı.' }))
     throw new Error(err.detail || 'Yeniden transkripsiyon başlatılamadı.')

@@ -56,6 +56,7 @@ class ProjectUpdate(BaseModel):
 
 class YouTubeRequest(BaseModel):
     url: str
+    language: str = "auto"
 
 
 class JobStatus(BaseModel):

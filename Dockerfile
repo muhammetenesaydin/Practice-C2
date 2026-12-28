@@ -18,7 +18,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist
 
-ENV WHISPER_MODEL=small.en
+ENV WHISPER_MODEL=small
 ENV PORT=8000
 
 EXPOSE 8000
