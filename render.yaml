@@ -13,7 +13,7 @@ services:
       - key: OMP_NUM_THREADS
         value: "1"
 
-  # 2. Lightweight Core API (SQLite + optional HF Dataset sync + job orchestration)
+  # 2. Lightweight Core API (SQLite + job orchestration)
   - type: web
     name: cadence-api
     runtime: docker
@@ -27,7 +27,3 @@ services:
           type: web
           name: cadence-worker
           property: host
-      - key: HF_TOKEN
-        sync: false
-      - key: HF_DATASET_REPO
-        sync: false

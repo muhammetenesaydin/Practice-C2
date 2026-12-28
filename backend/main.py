@@ -10,7 +10,6 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 import database
-import hf_sync
 from downloader import download_youtube_video
 from models import JobStatus, Project, ProjectUpdate, YouTubeRequest
 from transcriber import extract_audio, get_media_duration, transcribe_to_paragraphs
@@ -21,7 +20,6 @@ TMP_DIR = database.STORAGE_ROOT / "tmp"
 
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 TMP_DIR.mkdir(parents=True, exist_ok=True)
-hf_sync.init_sync(database.DB_PATH)
 database.init_db()
 
 app = FastAPI(title="Cadence API", version="1.0.0")
@@ -83,7 +81,6 @@ def _process_media_job(
             duration=duration,
             paragraphs=paragraphs,
         )
-        hf_sync.sync_media_async(video_path)
 
         _set_job(
             job_id,
@@ -132,15 +129,14 @@ def health():
     return {
         "status": "ok",
         "service": "cadence-api",
-        "sync_enabled": hf_sync.is_sync_enabled(),
     }
 
 
 @app.get("/media/{filename}")
 def serve_media(filename: str):
     safe_name = Path(filename).name
-    path = hf_sync.ensure_media_local(safe_name, MEDIA_DIR)
-    if not path or not path.is_file():
+    path = MEDIA_DIR / safe_name
+    if not path.is_file():
         raise HTTPException(status_code=404, detail="Medya dosyası bulunamadı.")
     return FileResponse(str(path))
 

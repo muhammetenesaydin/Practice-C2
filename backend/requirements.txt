@@ -4,4 +4,3 @@ python-multipart>=0.0.9
 faster-whisper>=1.0.3
 yt-dlp>=2024.10.0
 pydantic>=2.7.0
-huggingface-hub>=0.23.0

@@ -5,8 +5,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import hf_sync
-
 BASE_DIR = Path(__file__).resolve().parent
 
 
@@ -134,7 +132,6 @@ def create_project(
             ),
         )
         conn.commit()
-    hf_sync.sync_db_async(DB_PATH)
     return get_project(project_id)  # type: ignore[return-value]
 
 
@@ -173,7 +170,6 @@ def update_project(
             ),
         )
         conn.commit()
-    hf_sync.sync_db_async(DB_PATH)
     return get_project(project_id)
 
 
@@ -184,7 +180,6 @@ def delete_project(project_id: str) -> Optional[Dict[str, Any]]:
     with _get_conn() as conn:
         conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
         conn.commit()
-    hf_sync.sync_db_async(DB_PATH)
     return existing
 
 
@@ -210,5 +205,4 @@ def save_ielts_state(state: Dict[str, Any]) -> Dict[str, Any]:
             (json.dumps(state, ensure_ascii=False), now),
         )
         conn.commit()
-    hf_sync.sync_db_async(DB_PATH)
     return state

@@ -11,7 +11,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 import database
-import hf_sync
 from models import JobStatus, Project, ProjectUpdate, YouTubeRequest
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -20,7 +19,6 @@ TMP_DIR = database.STORAGE_ROOT / "tmp"
 
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 TMP_DIR.mkdir(parents=True, exist_ok=True)
-hf_sync.init_sync(database.DB_PATH)
 database.init_db()
 
 
@@ -106,7 +104,6 @@ def _dispatch_upload_job(
             duration=float(data.get("duration") or 0.0),
             paragraphs=data.get("paragraphs") or [],
         )
-        hf_sync.sync_media_async(video_path)
 
         _set_job(
             job_id,
@@ -177,7 +174,6 @@ def _dispatch_youtube_job(
             duration=float(data.get("duration") or 0.0),
             paragraphs=data.get("paragraphs") or [],
         )
-        hf_sync.sync_media_async(local_path)
 
         _set_job(
             job_id,
@@ -248,15 +244,14 @@ def health():
         "status": "ok",
         "service": "cadence-api",
         "worker_url": WORKER_URL,
-        "sync_enabled": hf_sync.is_sync_enabled(),
     }
 
 
 @app.get("/media/{filename}")
 def serve_media(filename: str):
     safe_name = Path(filename).name
-    path = hf_sync.ensure_media_local(safe_name, MEDIA_DIR)
-    if not path or not path.is_file():
+    path = MEDIA_DIR / safe_name
+    if not path.is_file():
         raise HTTPException(status_code=404, detail="Medya dosyası bulunamadı.")
     return FileResponse(str(path))
 
@@ -338,8 +333,8 @@ def retranscribe_project(project_id: str, language: str = "auto"):
     media_filename = proj.get("media_filename")
     if not media_filename:
         raise HTTPException(status_code=400, detail="Bu projede yeniden işlenecek medya dosyası yok.")
-    video_path = hf_sync.ensure_media_local(media_filename, MEDIA_DIR)
-    if not video_path or not video_path.exists():
+    video_path = MEDIA_DIR / Path(media_filename).name
+    if not video_path.exists():
         raise HTTPException(status_code=404, detail="Medya dosyası diskte bulunamadı.")
 
     job_id = uuid.uuid4().hex[:12]
