@@ -7,12 +7,12 @@
   body,
   #root {
     height: 100%;
-    background-color: #09090b;
-    color: #f4f4f5;
+    background-color: #0d0e10;
+    color: #eceae4;
   }
 
   * {
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: rgba(236, 234, 228, 0.09);
   }
 }
 
@@ -20,7 +20,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom subtle dark scrollbar */
+/* Quiet matte scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -31,12 +31,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(236, 234, 228, 0.14);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(236, 234, 228, 0.24);
 }
 
 /* Strict typing shake feedback */
@@ -78,11 +78,13 @@
   animation: caret-pulse 1.05s infinite;
 }
 
-/* Ambient indigo radial glow */
-.ambient-glow {
-  background: radial-gradient(
-    ellipse 60% 35% at 50% -10%,
-    rgba(99, 102, 241, 0.12),
-    transparent 70%
-  );
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -326,7 +326,7 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
   }
 
   const containerClass = zenMode
-    ? 'fixed inset-0 z-40 flex flex-col bg-[#09090B] ambient-glow'
+    ? 'fixed inset-0 z-40 flex flex-col bg-[#0D0E10]'
     : 'flex h-full flex-col'
 
   return (
@@ -407,19 +407,19 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
         <div className="w-full max-w-2xl">
           {/* Thin Progress Bar */}
           <div className="mb-6 flex items-center gap-3">
-            <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+            <div className="h-[2px] flex-1 overflow-hidden rounded-full bg-[rgba(236,234,228,0.09)]">
               <div
-                className="h-full rounded-full bg-indigo-500 transition-all duration-150"
+                className="h-full rounded-full bg-[#E2B35A] transition-all duration-150"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
-            <span className="font-mono text-[11px] tabular-nums text-zinc-500">
+            <span className="font-mono text-[11px] tabular-nums text-[#94918A]">
               {progressPct}%
             </span>
           </div>
 
           {/* Character Grid grouped by words so lines never break mid-word */}
-          <div className="flex flex-wrap items-baseline gap-y-2.5 select-none rounded-2xl border border-white/[0.08] bg-[#111114]/90 p-7 font-mono text-xl leading-none tracking-wide shadow-xl shadow-black/30 sm:p-9 sm:text-2xl">
+          <div className="flex flex-wrap items-baseline gap-y-3 select-none rounded-md border border-[rgba(236,234,228,0.1)] bg-[#141518] p-7 font-mono text-xl leading-none tracking-wide sm:p-9 sm:text-2xl">
             {(() => {
               const tokens: { isSpace: boolean; chars: { ch: string; idx: number }[] }[] = []
               let i = 0
@@ -471,13 +471,13 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
                       const isTypedOrHint = status === 'correct' || status === 'hint'
                       const displayChar = isTypedOrHint || revealText ? ch : '_'
 
-                      let cls = 'text-zinc-600'
-                      if (status === 'correct') cls = 'text-emerald-400'
-                      else if (status === 'hint') cls = 'rounded bg-amber-500/15 text-amber-400'
+                      let cls = 'text-[#5A5853]'
+                      if (status === 'correct') cls = 'text-[#5EC28B]'
+                      else if (status === 'hint') cls = 'rounded bg-[#E2B35A]/15 text-[#E2B35A]'
                       else if (isCurrent) {
                         cls = isErrorFlash
-                          ? 'rounded bg-rose-500/25 text-rose-300 ring-1 ring-rose-400/70'
-                          : 'rounded bg-indigo-500/20 text-[#F4F4F5] ring-1 ring-indigo-400/60'
+                          ? 'rounded bg-[#E06C65]/25 text-[#E06C65] ring-1 ring-[#E06C65]/70'
+                          : 'rounded bg-[#E2B35A]/15 text-[#ECEAE4] ring-1 ring-[#E2B35A]/60'
                       }
 
                       return (
@@ -489,7 +489,7 @@ export const StrictTypingPanel: React.FC<StrictTypingPanelProps> = ({
                         >
                           {displayChar}
                           {isCurrent && (
-                            <span className="animate-caret absolute -bottom-1 left-0 right-0 h-[2px] rounded-full bg-indigo-400" />
+                            <span className="animate-caret absolute -bottom-1 left-0 right-0 h-[2px] rounded-full bg-[#E2B35A]" />
                           )}
                         </span>
                       )

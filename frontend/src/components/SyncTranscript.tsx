@@ -80,9 +80,9 @@ export const SyncTranscript: React.FC<SyncTranscriptProps> = ({
       <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
         {paragraphs.map((para, pIdx) => (
           <div key={para.id} className="space-y-2">
-            <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-wider text-zinc-600">
+            <div className="flex items-center gap-2 text-xs text-[#94918A]">
               <span>Paragraf {pIdx + 1}</span>
-              <span className="h-px flex-1 bg-white/[0.05]" />
+              <span className="h-px flex-1 bg-[rgba(236,234,228,0.07)]" />
               <span className="font-mono tabular-nums">{formatTimeShort(para.start)}</span>
             </div>
 
@@ -97,8 +97,8 @@ export const SyncTranscript: React.FC<SyncTranscriptProps> = ({
                     onClick={() => onSeekSentence(sent)}
                     className={`group relative cursor-pointer rounded-xl border px-4 py-3 transition-all duration-150 ${
                       isActive
-                        ? 'border-indigo-500/40 bg-indigo-500/[0.08] shadow-sm shadow-indigo-500/10'
-                        : 'border-transparent bg-white/[0.015] hover:border-white/[0.08] hover:bg-white/[0.035]'
+                        ? 'border-[#E2B35A]/45 bg-[#E2B35A]/[0.07]'
+                        : 'border-transparent bg-transparent hover:border-[rgba(236,234,228,0.09)] hover:bg-[#141518]'
                     }`}
                   >
                     <div className="mb-1.5 flex items-center justify-between gap-2">

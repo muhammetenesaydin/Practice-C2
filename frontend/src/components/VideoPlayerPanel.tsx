@@ -97,7 +97,7 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
   }
 
   return (
-    <aside className="flex flex-col gap-4 border-b border-white/[0.08] bg-[#111114]/60 p-4 lg:h-full lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
+    <aside className="flex flex-col gap-4 border-b border-[rgba(236,234,228,0.09)] bg-[#0D0E10] p-4 lg:h-full lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-5">
       {/* Back to Library + Title */}
       {onBackToLibrary && (
         <div className="flex items-center justify-between gap-3">
@@ -114,7 +114,7 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
       )}
 
       {/* Video / Simulated Demo Stage */}
-      <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0B0B0E] shadow-xl shadow-black/40">
+      <div className="relative aspect-video w-full overflow-hidden rounded-md border border-[rgba(236,234,228,0.1)] bg-[#141518]">
         {project.media_url ? (
           <video
             ref={videoRef}
@@ -159,7 +159,7 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
       </div>
 
       {/* Custom Controls Card */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#18181B]/90 p-3.5">
+      <div className="rounded-md border border-[rgba(236,234,228,0.09)] bg-[#141518] p-3.5">
         {/* Interactive Timeline with sentence markers */}
         <div
           onClick={handleBarClick}
@@ -167,7 +167,7 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
         >
           <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08] transition-all group-hover:h-2">
             <div
-              className="absolute inset-y-0 left-0 rounded-full bg-indigo-500"
+              className="absolute inset-y-0 left-0 rounded-full bg-[#E2B35A]"
               style={{ width: `${progressPct}%` }}
             />
             {duration > 0 &&
@@ -205,7 +205,7 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
             </button>
             <button
               onClick={onTogglePlay}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500 text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-400 active:scale-95"
+              className="flex h-9 w-9 items-center justify-center rounded-md bg-[#E2B35A] text-[#0D0E10] transition-colors hover:bg-[#EBC273]"
               title={isPlaying ? 'Duraklat' : 'Oynat'}
             >
               {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
@@ -325,8 +325,8 @@ export const VideoPlayerPanel: React.FC<VideoPlayerPanelProps> = ({
 
       {/* Up Next (YouTube-style quick switcher) */}
       {otherVideos.length > 0 && onSelectVideo && (
-        <div className="space-y-2 pt-1">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+        <div className="space-y-2.5 pt-2">
+          <div className="text-xs font-medium text-[#94918A]">
             {t.upNext}
           </div>
           <div className="space-y-2">

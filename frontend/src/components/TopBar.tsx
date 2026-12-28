@@ -82,34 +82,31 @@ export const TopBar: React.FC<TopBarProps> = ({
   }
 
   return (
-    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#111114]/90 px-4 backdrop-blur-md">
+    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between border-b border-[rgba(236,234,228,0.09)] bg-[#141518] px-5">
       {/* Left: Brand & Project Switcher */}
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
           onClick={() => onChangeWorkspace('video')}
-          className="flex items-center gap-2 shrink-0 rounded-lg transition-opacity hover:opacity-85"
+          className="flex items-center gap-2 shrink-0 rounded-md transition-opacity hover:opacity-80"
           title={t.backToLibrary}
         >
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 shadow-inner shadow-white/20">
-            <Film className="h-3.5 w-3.5 text-white" />
-          </div>
-          <span className="text-sm font-semibold tracking-tight text-[#F4F4F5]">
+          <span className="font-display text-xl font-medium tracking-tight text-[#ECEAE4]">
             Cadence
           </span>
         </button>
 
-        <div className="h-4 w-px bg-white/[0.1]" />
+        <div className="h-4 w-px bg-[rgba(236,234,228,0.12)]" />
 
         {/* Workspace Switcher */}
-        <div className="flex shrink-0 items-center rounded-lg border border-white/[0.08] bg-[#18181B] p-0.5">
+        <div className="flex shrink-0 items-center rounded-md border border-[rgba(236,234,228,0.09)] bg-[#0D0E10] p-0.5">
           <button
             type="button"
             onClick={() => onChangeWorkspace('video')}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
               workspace === 'video'
-                ? 'bg-[#27272A] text-[#F4F4F5] shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'bg-[#1B1C20] text-[#ECEAE4]'
+                : 'text-[#94918A] hover:text-[#ECEAE4]'
             }`}
           >
             <Film className="h-3 w-3" />
@@ -118,10 +115,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={() => onChangeWorkspace('ielts')}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
               workspace === 'ielts'
-                ? 'bg-indigo-500/20 text-indigo-200 shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'bg-[#E2B35A]/15 text-[#E2B35A]'
+                : 'text-[#94918A] hover:text-[#ECEAE4]'
             }`}
           >
             <GraduationCap className="h-3.5 w-3.5" />
@@ -306,7 +303,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         {workspace === 'video' && isAdmin && (
         <button
           onClick={onOpenImport}
-          className="flex h-8 items-center gap-1.5 rounded-lg bg-indigo-500 px-3 text-xs font-medium text-white shadow-sm shadow-indigo-500/25 transition-all hover:bg-indigo-400 active:scale-[0.98]"
+          className="flex h-8 items-center gap-1.5 rounded-md bg-[#E2B35A] px-3 text-xs font-semibold text-[#0D0E10] transition-colors hover:bg-[#EBC273]"
         >
           <Plus className="h-3.5 w-3.5" />
           <span>{t.addVideo}</span>

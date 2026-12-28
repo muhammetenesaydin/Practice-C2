@@ -486,7 +486,7 @@ export default function App() {
   )
 
   return (
-    <div className="ambient-glow flex h-screen flex-col overflow-hidden bg-[#09090B] text-[#F4F4F5]">
+    <div className="flex h-screen flex-col overflow-hidden bg-[#0D0E10] text-[#ECEAE4]">
       <TopBar
         workspace={workspace}
         onChangeWorkspace={(ws) => {
@@ -579,9 +579,9 @@ export default function App() {
         />
 
         {/* Right Panel: Tabbed Workspace */}
-        <section className="flex h-full flex-col overflow-hidden bg-[#0D0D10]">
+        <section className="flex h-full flex-col overflow-hidden bg-[#0D0E10]">
           {/* Animated Tab Bar */}
-          <div className="flex shrink-0 items-center gap-1 border-b border-white/[0.08] bg-[#111114]/70 px-4 pt-2">
+          <div className="flex shrink-0 items-center gap-1 border-b border-[rgba(236,234,228,0.09)] bg-[#141518] px-4 pt-2">
             {tabs.map((tab) => {
               const Icon = tab.icon
               const isActive = activeTab === tab.id
@@ -589,8 +589,8 @@ export default function App() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`relative flex items-center gap-2 rounded-t-lg px-3.5 py-2.5 text-xs font-medium transition-colors ${
-                    isActive ? 'text-[#F4F4F5]' : 'text-zinc-500 hover:text-zinc-300'
+                  className={`relative flex items-center gap-2 rounded-t-md px-3.5 py-2.5 text-xs font-medium transition-colors ${
+                    isActive ? 'text-[#ECEAE4]' : 'text-[#94918A] hover:text-[#ECEAE4]'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -599,7 +599,7 @@ export default function App() {
                     <motion.div
                       layoutId="activeTabIndicator"
                       transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                      className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-indigo-500"
+                      className="absolute inset-x-0 bottom-0 h-[2px] bg-[#E2B35A]"
                     />
                   )}
                 </button>

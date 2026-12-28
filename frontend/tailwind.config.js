@@ -4,16 +4,19 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        display: ['Newsreader', 'Georgia', 'serif'],
+        sans: ['DM Sans', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+        mono: ['IBM Plex Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       colors: {
-        canvas: '#09090B',
-        surface: '#111114',
-        elevated: '#18181B',
-        hover: '#222226',
-        borderSubtle: 'rgba(255, 255, 255, 0.08)',
-        borderStrong: 'rgba(255, 255, 255, 0.15)',
+        theatre: '#0D0E10',
+        booth: '#141518',
+        card: '#1B1C20',
+        ink: '#ECEAE4',
+        stone: '#94918A',
+        cue: '#E2B35A',
+        correct: '#5EC28B',
+        blocked: '#E06C65',
       },
     },
   },

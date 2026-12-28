@@ -115,7 +115,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               <button
                 type="submit"
                 disabled={loading || !password}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex w-full items-center justify-center gap-2 rounded-md bg-[#E2B35A] py-2.5 text-xs font-semibold text-[#0D0E10] transition hover:bg-[#EBC273] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {t.loginBtn}

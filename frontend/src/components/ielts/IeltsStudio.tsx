@@ -187,9 +187,9 @@ export const IeltsStudio: React.FC = () => {
   const nextDayNum = state.days.reduce((m, d) => Math.max(m, d.day), 40) + 1
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#09090B]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#0D0E10]">
       {/* Sub-header navigation */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#111114]/70 px-4 py-2 sm:px-6">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[rgba(236,234,228,0.09)] bg-[#141518] px-4 py-2 sm:px-6">
         <nav className="flex items-center gap-1 overflow-x-auto" aria-label="IELTS Studio Menü">
           {IELTS_TABS.map((tab) => {
             const Icon = tab.icon
@@ -209,7 +209,7 @@ export const IeltsStudio: React.FC = () => {
                   <motion.div
                     layoutId="ieltsTabIndicator"
                     transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                    className="absolute inset-x-0 -bottom-[9px] h-[2px] rounded-full bg-indigo-500"
+                    className="absolute inset-x-0 -bottom-[9px] h-[2px] bg-[#E2B35A]"
                   />
                 )}
               </button>

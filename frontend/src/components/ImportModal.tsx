@@ -265,7 +265,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, uiLang, onClose,
                   <button
                     type="submit"
                     disabled={!mediaUrl.trim() || submitting}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 py-2.5 text-xs font-medium text-white transition-all hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex w-full items-center justify-center gap-2 rounded-md bg-[#E2B35A] py-2.5 text-xs font-semibold text-[#0D0E10] transition-colors hover:bg-[#EBC273] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {submitting ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -318,7 +318,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, uiLang, onClose,
                   <button
                     disabled={!selectedFile || submitting}
                     onClick={handleUploadSubmit}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 py-2.5 text-xs font-medium text-white transition-all hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex w-full items-center justify-center gap-2 rounded-md bg-[#E2B35A] py-2.5 text-xs font-semibold text-[#0D0E10] transition-colors hover:bg-[#EBC273] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {submitting ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
