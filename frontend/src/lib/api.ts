@@ -95,8 +95,8 @@ export async function checkHealth(): Promise<boolean> {
   }
 }
 
-export async function fetchProjects(): Promise<Project[]> {
-  const res = await fetch(`${API_BASE}/api/projects`)
+export async function fetchProjects(light = false): Promise<Project[]> {
+  const res = await fetch(`${API_BASE}/api/projects${light ? '?light=true' : ''}`)
   if (!res.ok) throw new Error('Projeler alınamadı.')
   return res.json()
 }

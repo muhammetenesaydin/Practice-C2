@@ -116,6 +116,43 @@ def list_projects() -> List[Dict[str, Any]]:
     return [_row_to_dict(r) for r in rows]
 
 
+def list_projects_light() -> List[Dict[str, Any]]:
+    """Fast metadata-only list (omits heavy paragraphs_json for instant initial load)."""
+    with _get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT id, title, source_type, source_url, media_filename, media_url,
+                   duration, created_at, updated_at
+            FROM projects
+            ORDER BY updated_at DESC
+            """
+        )
+        rows = cur.fetchall()
+    result: List[Dict[str, Any]] = []
+    for row in rows:
+        r = dict(row)
+        media_filename = r.get("media_filename")
+        stored_url = r.get("media_url")
+        result.append(
+            {
+                "id": r["id"],
+                "title": r["title"],
+                "source_type": r["source_type"],
+                "source_url": r.get("source_url"),
+                "media_filename": media_filename,
+                "media_url": stored_url or (f"/media/{media_filename}" if media_filename else None),
+                "duration": r.get("duration") or 0.0,
+                "paragraphs": [],
+                "vocab_notes": {},
+                "typing_stats": {},
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+            }
+        )
+    return result
+
+
 def get_project(project_id: str) -> Optional[Dict[str, Any]]:
     with _get_conn() as conn:
         cur = conn.cursor()

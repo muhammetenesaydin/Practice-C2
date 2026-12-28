@@ -5,8 +5,8 @@ import { ActiveTab, Paragraph, Project, Sentence, TypingStat } from './types'
 import { DEMO_PROJECT } from './lib/demoData'
 import {
   checkAdminSession,
-  checkHealth,
   deleteProjectApi,
+  fetchProject,
   fetchProjects,
   logoutAdmin,
   updateProjectApi,
@@ -159,45 +159,61 @@ export default function App() {
     }
   }, [])
 
-  // Initial load from FastAPI backend with cold-start retry (fallback to LocalStorage + DEMO)
+  // Instant cache-first load + lightweight remote list + on-demand active project hydration
   useEffect(() => {
     let mounted = true
     let retryTimer: number | null = null
     let attempts = 0
     const maxAttempts = 5
 
+    // Show cached projects immediately (0ms) while fetching from backend
+    const local = loadLocalProjects()
+    if (local.length > 0) {
+      const hasDemo = local.some((p) => p.id === DEMO_PROJECT.id)
+      setProjects(hasDemo ? local : [...local, DEMO_PROJECT])
+    }
+
     const loadInitial = async () => {
       attempts += 1
-      const online = await checkHealth()
-      if (!mounted) return
-      setBackendOnline(online)
+      try {
+        const remoteLight = await fetchProjects(true)
+        if (!mounted) return
+        setBackendOnline(true)
 
-      if (online) {
-        try {
-          const remote = await fetchProjects()
-          if (!mounted) return
-          const merged = remote.length > 0 ? [...remote, DEMO_PROJECT] : [DEMO_PROJECT]
-          setProjects(merged)
-          if (
-            remote.length > 0 &&
-            (!initialPrefs.activeProjectId || initialPrefs.activeProjectId === DEMO_PROJECT.id)
-          ) {
-            setActiveProjectId(remote[0].id)
+        const targetId =
+          remoteLight.length > 0 &&
+          (!initialPrefs.activeProjectId || initialPrefs.activeProjectId === DEMO_PROJECT.id)
+            ? remoteLight[0].id
+            : activeProjectId
+
+        setProjects((prev) => {
+          const prevMap = new Map(prev.map((p) => [p.id, p]))
+          const merged = remoteLight.map((rp) => {
+            const cached = prevMap.get(rp.id)
+            return cached && cached.paragraphs.length > 0 ? { ...rp, ...cached } : rp
+          })
+          return remoteLight.length > 0 ? [...merged, DEMO_PROJECT] : [DEMO_PROJECT]
+        })
+
+        if (targetId && targetId !== DEMO_PROJECT.id) {
+          setActiveProjectId(targetId)
+          try {
+            const full = await fetchProject(targetId)
+            if (!mounted) return
+            setProjects((prev) => {
+              const next = prev.map((p) => (p.id === full.id ? full : p))
+              saveLocalProjects(next)
+              return next
+            })
+          } catch {
+            // keep cached or light entry
           }
-          return
-        } catch {
-          // fallback below
         }
-      } else if (attempts < maxAttempts) {
-        // Retry in case Render Free service is waking up from sleep
-        retryTimer = window.setTimeout(loadInitial, 6000)
-      }
-
-      if (attempts === 1) {
-        const local = loadLocalProjects()
-        if (local.length > 0) {
-          const hasDemo = local.some((p) => p.id === DEMO_PROJECT.id)
-          setProjects(hasDemo ? local : [...local, DEMO_PROJECT])
+      } catch {
+        if (!mounted) return
+        setBackendOnline(false)
+        if (attempts < maxAttempts) {
+          retryTimer = window.setTimeout(loadInitial, 5000)
         }
       }
     }
@@ -208,6 +224,30 @@ export default function App() {
       if (retryTimer !== null) window.clearTimeout(retryTimer)
     }
   }, [])
+
+  // Hydrate full transcript on demand when switching to a lightweight project
+  useEffect(() => {
+    if (!backendOnline || !activeProjectId || activeProjectId === DEMO_PROJECT.id) return
+    const current = projects.find((p) => p.id === activeProjectId)
+    if (!current || current.paragraphs.length > 0) return
+    let mounted = true
+    ;(async () => {
+      try {
+        const full = await fetchProject(activeProjectId)
+        if (!mounted) return
+        setProjects((prev) => {
+          const next = prev.map((p) => (p.id === full.id ? full : p))
+          saveLocalProjects(next)
+          return next
+        })
+      } catch {
+        // ignore transient error
+      }
+    })()
+    return () => {
+      mounted = false
+    }
+  }, [activeProjectId, backendOnline])
 
   // Simulated clock for Demo mode (when media_url is null)
   useEffect(() => {

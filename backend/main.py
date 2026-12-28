@@ -178,7 +178,9 @@ def put_ielts(payload: Dict = Body(...)):
 
 
 @app.get("/api/projects", response_model=List[Project])
-def list_projects():
+def list_projects(light: bool = False):
+    if light:
+        return database.list_projects_light()
     return database.list_projects()
 
 

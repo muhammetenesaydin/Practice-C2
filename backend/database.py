@@ -88,6 +88,38 @@ def list_projects() -> List[Dict[str, Any]]:
     return [_row_to_dict(r) for r in rows]
 
 
+def list_projects_light() -> List[Dict[str, Any]]:
+    with _get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, title, source_type, source_url, media_filename,
+                   duration, created_at, updated_at
+            FROM projects
+            ORDER BY updated_at DESC
+            """
+        ).fetchall()
+    result: List[Dict[str, Any]] = []
+    for r in rows:
+        media_filename = r["media_filename"]
+        result.append(
+            {
+                "id": r["id"],
+                "title": r["title"],
+                "source_type": r["source_type"],
+                "source_url": r["source_url"],
+                "media_filename": media_filename,
+                "media_url": f"/media/{media_filename}" if media_filename else None,
+                "duration": r["duration"] or 0.0,
+                "paragraphs": [],
+                "vocab_notes": {},
+                "typing_stats": {},
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+            }
+        )
+    return result
+
+
 def get_project(project_id: str) -> Optional[Dict[str, Any]]:
     with _get_conn() as conn:
         row = conn.execute(
